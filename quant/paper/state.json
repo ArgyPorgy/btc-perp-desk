@@ -2,32 +2,7 @@
   "start_equity": 10000.0,
   "equity": 10135.870476018737,
   "risk_pct": 0.5,
-  "orders": [
-    {
-      "id": "SW56",
-      "symbol": "HYPEUSDT",
-      "book": "swing",
-      "side": "long",
-      "trigger": "close_above",
-      "tf": "15m",
-      "level": 64.8,
-      "stop": 63.85,
-      "target": null,
-      "target_r": 1.5,
-      "manage": "tp1_trail",
-      "oco": null,
-      "note": "Rule-27 dip-buy: HYPE confluence +5/9 (long 78 -15 alt-long rule, BTC long 44 < 50) = 63; HYPE above 1h/4h EMA50 (63.54 / 63.45), leading the bounce. Needs a tag of 64.6 (15m EMA50 / 64.57 range low, above the flipped 63.49 high) then a 15m close back above 64.8. Stop 63.85 = 64.57 - 1 ATR(15m) 0.46 = 64.11, pushed past the 64.0 round (rule 35). Risk ~1.5% = ~$160 < $436 room (rule 34). Target 1.5R ~66.2 (under the 66.75/66.78 highs). Rule 36 voids it if 63.85 trades first.",
-      "conf": 63.0,
-      "risk_pct": null,
-      "notional": 10135.870476018737,
-      "full_port": true,
-      "max_hold_h": 168,
-      "created_ms": 1795986749542.7964,
-      "arm": null,
-      "tag": 64.6,
-      "expires_ms": 1796072400000
-    }
-  ],
+  "orders": [],
   "positions": [],
   "closed": [
     {
@@ -159,6 +134,21 @@
       "result": null,
       "R": null,
       "max_hold_h": 48.0,
+      "limit": true,
+      "filled": 1795986900000
+    },
+    {
+      "id": "SH57",
+      "symbol": "HYPEUSDT",
+      "side": "long",
+      "entry": 64.8,
+      "at_ms": 1795990200000,
+      "stop": 63.85,
+      "target": 66.2,
+      "why": "SW56 voided by rule 36 (first automatic VOID): tagged 64.6 at 21:25, then flushed to 63.75 through the 63.85 stop at 21:45 before any 15m close above 64.8 (BTC -1.1% on the risk-off leg). Shadow approximates a later reclaim fill at 64.8.",
+      "result": null,
+      "R": null,
+      "max_hold_h": 24.0,
       "limit": true
     }
   ],
