@@ -2,7 +2,32 @@
   "start_equity": 10000.0,
   "equity": 10135.870476018737,
   "risk_pct": 0.5,
-  "orders": [],
+  "orders": [
+    {
+      "id": "SW57",
+      "symbol": "BTCUSDT",
+      "book": "swing",
+      "side": "short",
+      "trigger": "close_below",
+      "tf": "15m",
+      "level": 59200.0,
+      "stop": 60050.0,
+      "target": null,
+      "target_r": 1.5,
+      "manage": "tp1_trail",
+      "oco": null,
+      "note": "Rule-27 retest short after the 21:00 rejection at the 4h EMA50 (60,620) and the bank-failure risk-off leg: BTC confluence -7/9 (short 89; funding +0.0079% = longs crowded, no short-crowding flag). Needs a tag of 59,450 (mid of the broken 59,157-59,573 range) then a 15m close back below 59,200. Stop 60,050 = 59,573 range high + 1 ATR(15m) 287 = 59,860, pushed past the 59,782 broken low and the 60,000 round (rule 35). Risk ~1.4% = ~$158 < $436 room (rule 34). Target 1.5R ~57,925 (through the 58,189 low; 4h low 57,257). Rule 36 voids it if 60,050 trades first.",
+      "conf": 89.0,
+      "risk_pct": null,
+      "notional": 10135.870476018737,
+      "full_port": true,
+      "max_hold_h": 168,
+      "created_ms": 1795993923390.4204,
+      "arm": null,
+      "tag": 59450.0,
+      "expires_ms": 1796079600000
+    }
+  ],
   "positions": [],
   "closed": [
     {
@@ -117,10 +142,11 @@
       "stop": 59740.0,
       "target": 58140.0,
       "why": "SW54 voided unfilled: tagged 59,350 at 13:25 then squeezed to 60,086, through the 59,740 stop before any 15m close below 59,100 (rule 36 auto-void).",
-      "result": null,
-      "R": null,
+      "result": "stop",
+      "R": -1.0,
       "max_hold_h": 24.0,
-      "limit": true
+      "limit": true,
+      "filled": 1795993800000
     },
     {
       "id": "SH56",
