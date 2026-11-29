@@ -10,7 +10,7 @@
       "book": "swing",
       "side": "short",
       "entry": 1679.63,
-      "stop": 1660.08,
+      "stop": 1635.87,
       "target": 1639.3250000000003,
       "qty": 2.939883489637404,
       "risk_pct": 1.6,
@@ -29,9 +29,9 @@
           "at_ms": 1795849800000
         }
       ],
-      "checked_ms": 1795939800000,
+      "checked_ms": 1795943400000,
       "tp1_done": true,
-      "best": 1633.21
+      "best": 1609.0
     }
   ],
   "closed": [
@@ -85,8 +85,8 @@
       "stop": 63.6,
       "target": 61.6,
       "why": "Planned HYPE rule-27 retest short (74%: tag 63.03, 15m close <62.95, stop 63.6, 1.5R) - HYPE tagged 63.097 and is back at 62.8, but paper_desk refuses any order while SW52 holds the one full-port slot. Shadow measures what the one-slot rule costs/saves.",
-      "result": null,
-      "R": null,
+      "result": "target",
+      "R": 1.4999999999999867,
       "max_hold_h": 168.0,
       "limit": false
     }
