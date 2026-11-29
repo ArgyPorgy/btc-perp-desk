@@ -4,28 +4,28 @@
   "risk_pct": 0.5,
   "orders": [
     {
-      "id": "SW53",
-      "symbol": "HYPEUSDT",
+      "id": "SW54",
+      "symbol": "BTCUSDT",
       "book": "swing",
       "side": "short",
       "trigger": "close_below",
       "tf": "15m",
-      "level": 61.9,
-      "stop": 62.6,
+      "level": 59100.0,
+      "stop": 59740.0,
       "target": null,
       "target_r": 1.5,
       "manage": "tp1_trail",
       "oco": null,
-      "note": "Rule-27 retest short of the broken lows: HYPE confluence -7/9 (short 89; slot free after SW52; HYPE funding +0.0067% so no short-crowding flag; alt-short mirror passes - BTC short 100, below 1h EMA50). Needs a tag of 62.07 (broken 5m swing low / 62.05 range high), then a 15m close back below 61.9 (broken 15m low 61.908). Stop 62.6 = 62.07 + 1 ATR(15m) 0.40 = 62.47, pushed past the 62.5 round (rule 35). Risk ~1.1% = ~$125 stop-out < $436 room (rule 34). Target 1.5R ~60.85 (the 60.89 flush low).",
-      "conf": 89.0,
+      "note": "Rule-27 retest short after the 58,189 flush low and squeeze: BTC confluence -9/9 (short 100 -15 crowding: funding -0.0011%) = 85; daily/4h bear below EMA50. Needs a tag of 59,350 (above the broken 59,103 15m low) then a 15m close back below 59,100. Stop 59,740 = 59,350 + 1 ATR(15m) 205, pushed past the 59,500 round and the 59,631/59,683 swing highs (rule 35). Risk ~1.1% = ~$120 < $436 room (rule 34). Target 1.5R ~58,140 (through the 58,189 low; 4h low 57,257 below).",
+      "conf": 85.0,
       "risk_pct": null,
       "notional": 10135.870476018737,
       "full_port": true,
       "max_hold_h": 168,
-      "created_ms": 1795950746517.2688,
+      "created_ms": 1795954347031.734,
       "arm": null,
-      "tag": 62.07,
-      "expires_ms": 1796036400000
+      "tag": 59350.0,
+      "expires_ms": 1796040000000
     }
   ],
   "positions": [],
@@ -118,6 +118,20 @@
       "R": 1.4999999999999867,
       "max_hold_h": 168.0,
       "limit": false
+    },
+    {
+      "id": "SH54",
+      "symbol": "HYPEUSDT",
+      "side": "short",
+      "entry": 61.9,
+      "at_ms": 1795954200000,
+      "stop": 62.6,
+      "target": 60.85,
+      "why": "SW53 cancelled unfilled: tagged 62.07 at 11:35 then squeezed to 62.9, through the 62.6 stop before any 15m close below 61.9 - a later fill would put the stop inside the squeeze high (lesson: stop on liquidity/inside the zone).",
+      "result": null,
+      "R": null,
+      "max_hold_h": 24.0,
+      "limit": true
     }
   ],
   "account_no": 4,
