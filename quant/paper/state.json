@@ -1,39 +1,34 @@
 {
   "start_equity": 10000.0,
-  "equity": 9989.446344945507,
+  "equity": 10135.870476018737,
   "risk_pct": 0.5,
-  "orders": [],
-  "positions": [
+  "orders": [
     {
-      "id": "SW52",
-      "symbol": "ETHUSDT",
+      "id": "SW53",
+      "symbol": "HYPEUSDT",
       "book": "swing",
       "side": "short",
-      "entry": 1679.63,
-      "stop": 1635.87,
-      "target": 1639.3250000000003,
-      "qty": 2.939883489637404,
-      "risk_pct": 1.6,
-      "opened_ms": 1795797900000,
-      "note": "Rule-27 retest short after the 15:00 flush (ETH 1,720 -> 1,632, BTC 61.4k -> 58.7k; ETH -9/9, BTC -7/9, 15m/1h broke down w/ volume). Must TAG 1,682 (broken 1,682.4 swing low) then 15m close back below (max slip 0.35R). Stop 1,706.5: 1 ATR(15m) above the level = 1,695, pushed past the 1,700 round number + 1h EMA50 1,701 per the SW51 lesson (no stop within 0.5 ATR of a round number/level) -> ~1.6%, risk ~$160 of the $176 room. TP1 1.5R (~1,640, above the 1,632 low), BE + 1R trail. Alt-short check met (BTC short 89 >= 50, BTC below its 1h EMA50). Conf 100.",
-      "max_hold_h": 168,
-      "conf": 100.0,
+      "trigger": "close_below",
+      "tf": "15m",
+      "level": 61.9,
+      "stop": 62.6,
+      "target": null,
+      "target_r": 1.5,
       "manage": "tp1_trail",
-      "orig_qty": 5.879766979274808,
-      "orig_stop": 1706.5,
-      "partials": [
-        {
-          "px": 1639.3250000000003,
-          "qty": 2.939883489637404,
-          "pnl": 113.61333354616033,
-          "at_ms": 1795849800000
-        }
-      ],
-      "checked_ms": 1795947000000,
-      "tp1_done": true,
-      "best": 1609.0
+      "oco": null,
+      "note": "Rule-27 retest short of the broken lows: HYPE confluence -7/9 (short 89; slot free after SW52; HYPE funding +0.0067% so no short-crowding flag; alt-short mirror passes - BTC short 100, below 1h EMA50). Needs a tag of 62.07 (broken 5m swing low / 62.05 range high), then a 15m close back below 61.9 (broken 15m low 61.908). Stop 62.6 = 62.07 + 1 ATR(15m) 0.40 = 62.47, pushed past the 62.5 round (rule 35). Risk ~1.1% = ~$125 stop-out < $436 room (rule 34). Target 1.5R ~60.85 (the 60.89 flush low).",
+      "conf": 89.0,
+      "risk_pct": null,
+      "notional": 10135.870476018737,
+      "full_port": true,
+      "max_hold_h": 168,
+      "created_ms": 1795950746517.2688,
+      "arm": null,
+      "tag": 62.07,
+      "expires_ms": 1796036400000
     }
   ],
+  "positions": [],
   "closed": [
     {
       "id": "SW51",
@@ -59,6 +54,40 @@
       "reason": "stop",
       "pnl": -124.16698860065355,
       "R": -1.0870471983846546
+    },
+    {
+      "id": "SW52",
+      "symbol": "ETHUSDT",
+      "book": "swing",
+      "side": "short",
+      "entry": 1679.63,
+      "stop": 1628.1699999999998,
+      "target": 1639.3250000000003,
+      "qty": 2.939883489637404,
+      "risk_pct": 1.6,
+      "opened_ms": 1795797900000,
+      "note": "Rule-27 retest short after the 15:00 flush (ETH 1,720 -> 1,632, BTC 61.4k -> 58.7k; ETH -9/9, BTC -7/9, 15m/1h broke down w/ volume). Must TAG 1,682 (broken 1,682.4 swing low) then 15m close back below (max slip 0.35R). Stop 1,706.5: 1 ATR(15m) above the level = 1,695, pushed past the 1,700 round number + 1h EMA50 1,701 per the SW51 lesson (no stop within 0.5 ATR of a round number/level) -> ~1.6%, risk ~$160 of the $176 room. TP1 1.5R (~1,640, above the 1,632 low), BE + 1R trail. Alt-short check met (BTC short 89 >= 50, BTC below its 1h EMA50). Conf 100.",
+      "max_hold_h": 168,
+      "conf": 100.0,
+      "manage": "tp1_trail",
+      "orig_qty": 5.879766979274808,
+      "orig_stop": 1706.5,
+      "partials": [
+        {
+          "px": 1639.3250000000003,
+          "qty": 2.939883489637404,
+          "pnl": 113.61333354616033,
+          "at_ms": 1795849800000
+        }
+      ],
+      "checked_ms": 1795950300000,
+      "tp1_done": true,
+      "best": 1601.3,
+      "exit": 1628.1699999999998,
+      "closed_ms": 1795950300000,
+      "reason": "trailing stop",
+      "pnl": 260.0374646193906,
+      "R": 1.6459177986602245
     }
   ],
   "shadow": [
