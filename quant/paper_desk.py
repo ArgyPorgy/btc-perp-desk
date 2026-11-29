@@ -62,8 +62,17 @@ TARGET_PCT, MAX_DD_PCT, DAILY_PCT = 9.0, 3.0, 3.0  # Propr Turbo 1-Step
 
 
 def day_start_balance(s):
+    """Balance at 00:00 UTC: closed P&L plus realised partials (TP1 halves) taken before midnight; unrealised excluded."""
     day0 = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000
-    return s["start_equity"] + sum(x["pnl"] for x in s["closed"] if x["closed_ms"] < day0)
+    bal = s["start_equity"]
+    for x in s["closed"]:
+        if x["closed_ms"] < day0:
+            bal += x["pnl"]
+        else:  # closed today: its partials taken before midnight were already in the midnight balance
+            bal += sum(q["pnl"] for q in x.get("partials", []) if q["at_ms"] < day0)
+    for p in s["positions"]:
+        bal += sum(q["pnl"] for q in p.get("partials", []) if q["at_ms"] < day0)
+    return bal
 
 
 def floor(s):
