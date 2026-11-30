@@ -2,35 +2,29 @@
   "start_equity": 10000.0,
   "equity": 10135.870476018737,
   "risk_pct": 0.5,
-  "orders": [
+  "orders": [],
+  "positions": [
     {
       "id": "SW59",
       "symbol": "ETHUSDT",
       "book": "swing",
       "side": "short",
-      "trigger": "close_below",
-      "tf": "15m",
-      "level": 1658.0,
+      "entry": 1656.55,
       "stop": 1695.0,
-      "target": null,
-      "target_r": 1.5,
-      "manage": "tp1_trail",
-      "oco": null,
+      "target": 1598.875,
+      "qty": 6.118662567395332,
+      "risk_pct": 2.321,
+      "opened_ms": 1796028300000,
       "note": "Rule-27 retest short at the range top: ETH confluence -5/9 (short 78), below 1h EMA50 1,655 / 4h EMA50 1,691 / daily EMAs, 1h taker -61k. Needs a tag of 1,670 (the 1,669.7 range high) then a 15m close back below 1,658. Stop 1,695 = 1,680 high + 1 ATR(15m) 9.7 = 1,689.7, pushed past the 1,690 round (rule 35). Risk ~2.2% = ~$245 < $304 room (rule 34). Target 1.5R ~1,602.5 (above the 1,601 low). Re-checked each run (cancel if short < 60); rule 36 voids it if 1,695 trades first.",
-      "conf": 78.0,
-      "risk_pct": null,
-      "notional": 10135.870476018737,
-      "full_port": true,
       "max_hold_h": 168,
-      "created_ms": 1796004754425.6353,
-      "arm": null,
-      "tag": 1670.0,
-      "expires_ms": 1796079600000,
-      "tagged_ms": 1796006400000,
-      "tag_extreme": 1671.83
+      "conf": 78.0,
+      "manage": "tp1_trail",
+      "orig_qty": 6.118662567395332,
+      "orig_stop": 1695.0,
+      "partials": [],
+      "checked_ms": 1796029800000
     }
   ],
-  "positions": [],
   "closed": [
     {
       "id": "SW51",
