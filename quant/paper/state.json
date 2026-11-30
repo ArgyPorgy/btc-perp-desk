@@ -22,7 +22,7 @@
       "orig_qty": 6.118662567395332,
       "orig_stop": 1695.0,
       "partials": [],
-      "checked_ms": 1796040600000
+      "checked_ms": 1796044500000
     }
   ],
   "closed": [
@@ -124,8 +124,8 @@
       "stop": 62.6,
       "target": 60.85,
       "why": "SW53 cancelled unfilled: tagged 62.07 at 11:35 then squeezed to 62.9, through the 62.6 stop before any 15m close below 61.9 - a later fill would put the stop inside the squeeze high (lesson: stop on liquidity/inside the zone).",
-      "result": null,
-      "R": null,
+      "result": "no fill",
+      "R": 0.0,
       "max_hold_h": 24.0,
       "limit": true
     },
