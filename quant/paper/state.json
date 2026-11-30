@@ -159,8 +159,8 @@
       "stop": 1685.0,
       "target": 1610.0,
       "why": "SW55 cancelled armed but unfilled: ETH confluence eased to -1/9 (short 56% < 60, rule 23) as the bounce matured; tagged 1,672 at 18:20 (high 1,680), still above the 1,655 trigger at 21:10. Shadow scores the cancel.",
-      "result": null,
-      "R": null,
+      "result": "stop",
+      "R": -1.0,
       "max_hold_h": 48.0,
       "limit": true,
       "filled": 1795986900000
