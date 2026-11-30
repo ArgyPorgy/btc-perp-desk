@@ -2677,3 +2677,6 @@
 
 ## 2026-11-30 15:13 UTC — price 59,024
 15:12 UTC Mon 30 Nov. SW59 ETH short (6.1187 ETH from 1,656.5, stop 1,695, TP1 1,598.9): ETH low 1,626.3, now 1,638.2, unrealised +$112.52 (+0.48R). Held. Equity $10,135.87 (+1.36%), room $304.08 (daily floor $9,831.79 binds). BTC 59,026 (low 58,650, below all EMAs, 1h taker -3.8k); HYPE 64.3 (low 63.54). Confluence STRONG BEAR BTC/ETH -9/9; HYPE +1/9. Funding BTC +0.0042%, ETH +0.0023%, HYPE +0.0008%. Scores - BTC long 0% / short 100% -15 correlated = 85% (slot taken); ETH long 0% / short 100% = held via SW59; HYPE long 56% -15 alt-long rule = 41% / short 44% - no trade. News: Merz warns Ukraine on Russian ships; Iran/Starlink - BTC -0.8% that hour.
+
+## 2026-11-30 16:09 UTC — price 58,994
+USER DECISIONS (2026-11-30, ~15:20 UTC): (1) No fixed 1.4% stop cap - stop size is the desk's call; any structural stop is fine as long as the full-port stop-out fits the room to the binding floor (rule 34), smaller structural stops preferred. (2) Every trade stays full port, one position at a time - no second slot even with a locked-profit runner; the profit must be taken (position closed) before the next trade. Logged as rule 37; both standing questions closed. SW59 ETH short unchanged (from 1,656.5, stop 1,695, TP1 1,598.9; +0.48R at 15:12).
