@@ -22,7 +22,7 @@
       "orig_qty": 6.118662567395332,
       "orig_stop": 1695.0,
       "partials": [],
-      "checked_ms": 1796037000000
+      "checked_ms": 1796040600000
     }
   ],
   "closed": [
@@ -183,10 +183,11 @@
       "stop": 60050.0,
       "target": 57925.0,
       "why": "SW57 cancelled (rule 36): tagged 59,450 at 23:35, then squeezed to ~60,080 through the 60,050 stop before any 15m close below 59,200.",
-      "result": null,
-      "R": null,
+      "result": "stop",
+      "R": -1.0,
       "max_hold_h": 24.0,
-      "limit": true
+      "limit": true,
+      "filled": 1796040600000
     },
     {
       "id": "SH59",
