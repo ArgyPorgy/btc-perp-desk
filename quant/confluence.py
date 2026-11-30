@@ -5,7 +5,7 @@ Tested core (each +1 bull / -1 bear): EMA50 vs EMA200 on 1h, 4h, 1d; close vs EM
 loses -0.17 to -0.22R per trade on BTC (t -3.4); trading WITH it is ~0R. So the score is a filter first:
   S <= -7: no longs (unless a tested setup fires, then half size)   S >= +7: no shorts (same exception)
 Live context (not backtestable here, shown for judgment): OI vs price, funding.
-Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT
+Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT XAUUSDT
 """
 import json
 import sys
@@ -66,4 +66,4 @@ def main(syms):
 
 
 if __name__ == "__main__":
-    main([a.upper() for a in sys.argv[1:]] or ["BTCUSDT", "ETHUSDT", "HYPEUSDT"])
+    main([a.upper() for a in sys.argv[1:]] or ["BTCUSDT", "ETHUSDT", "HYPEUSDT", "XAUUSDT"])

@@ -1,5 +1,5 @@
 // Multi-timeframe snapshot using the dashboard's own indicator code. Read-only.
-//   node tools/snapshot.js [BTCUSDT|ETHUSDT|HYPEUSDT|HOOD] [5m,15m,1h]   (default BTCUSDT, 1h,4h,1d; HOOD = Nasdaq via Yahoo)
+//   node tools/snapshot.js [BTCUSDT|ETHUSDT|HYPEUSDT|XAUUSDT|HOOD] [5m,15m,1h]   (default BTCUSDT, 1h,4h,1d; HOOD = Nasdaq via Yahoo)
 import { DAY, dayKey, weekKey, ema, atr, vwapBands, deltaCvd, structure, fairValueGaps, consolidation, volumeProfile, dailyAuction } from '../js/indicators.js';
 import { fetchGex } from '../js/gex.js';
 import { execFileSync, spawnSync } from 'node:child_process';

@@ -47,7 +47,7 @@ from pathlib import Path
 from fapi import base  # Binance futures REST, or the local fallback where it is geo-blocked
 REST = base()
 FEE = 0.0005
-SYMBOLS = ("BTCUSDT", "ETHUSDT", "HYPEUSDT")
+SYMBOLS = ("BTCUSDT", "ETHUSDT", "HYPEUSDT", "XAUUSDT")  # XAUUSDT = gold perp (added 2026-11-30 on the user's request)
 SCALP_RISK, SCALP_DAY_STOP, MAX_OPEN = 0.2, 1.0, 3  # 0.2% until a scalp pattern passes the desk bar (lessons rule 22)
 NOTIONAL = 10000.0  # default position size in USD (user, 2026-11-01): $10k notional = 1x the account; risk = notional x stop distance
 FULL_PORT = True  # user, 2026-11-17: full port every trade (notional = equity x LEVERAGE), managed by SL/TP; no half-room cap

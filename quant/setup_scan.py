@@ -156,7 +156,7 @@ def d1_flips(days, ma=100):
 
 
 def d1_report():
-    for sym in ("BTCUSDT", "ETHUSDT", "HYPEUSDT"):
+    for sym in ("BTCUSDT", "ETHUSDT", "HYPEUSDT", "XAUUSDT"):  # XAU (gold perp): D1F untested there - context only, no rule-23 bonus
         global SYM
         SYM = sym
         days = klines("1d", 1500)
@@ -164,7 +164,8 @@ def d1_report():
         c = days[-1]["c"]
         near = sorted(live, key=lambda x: abs(c / x[0] - 1))[:3]
         lv_txt = ", ".join(f"{px(lv)} ({(c / lv - 1) * 100:+.1f}%)" for lv, _ in near) or "none"
-        print(f"D1F {sym[:-4]}: close {px(c)}; flipped levels not yet retested (nearest): {lv_txt}")
+        tag = " [untested on gold: context only]" if sym == "XAUUSDT" else ""
+        print(f"D1F {sym[:-4]}: close {px(c)}; flipped levels not yet retested (nearest): {lv_txt}{tag}")
         if signal:
             lv, e, stop, tgt = signal
             print(f"SIGNAL NOW D1F {sym}: daily close {px(e)} retested flipped level {px(lv)} above a rising SMA100 -> LONG, "
