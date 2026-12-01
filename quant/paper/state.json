@@ -217,8 +217,8 @@
       "stop": 3653.0,
       "target": 3558.0,
       "why": "Gold rule-27 retest short (78%): tagged the 3,630 retest level (high 3,637) at ~01:00 and broke back below 3,615 to 3,594 by 02:10 - blocked by the one full-port slot (SW59 open, rule 37b). Shadow scores the blocked trade.",
-      "result": null,
-      "R": null,
+      "result": "stop",
+      "R": -1.0,
       "max_hold_h": 48.0,
       "limit": true,
       "filled": 1796088300000
