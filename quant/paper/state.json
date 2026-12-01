@@ -22,7 +22,7 @@
       "orig_qty": 6.118662567395332,
       "orig_stop": 1695.0,
       "partials": [],
-      "checked_ms": 1796087400000
+      "checked_ms": 1796091000000
     }
   ],
   "closed": [
@@ -198,11 +198,26 @@
       "stop": 1695.0,
       "target": 1607.5,
       "why": "SW58 cancelled untagged: ETH confluence eased to -1/9 (short 56% < 60, rule 23), same call as SW55. ETH 1,662 (high 1,666.7, tag 1,672 not reached).",
-      "result": null,
-      "R": null,
+      "result": "time",
+      "R": -0.06828571428571714,
       "max_hold_h": 24.0,
       "limit": true,
       "filled": 1796001900000
+    },
+    {
+      "id": "SH60",
+      "symbol": "XAUUSDT",
+      "side": "short",
+      "entry": 3615.0,
+      "at_ms": 1796087400000,
+      "stop": 3653.0,
+      "target": 3558.0,
+      "why": "Gold rule-27 retest short (78%): tagged the 3,630 retest level (high 3,637) at ~01:00 and broke back below 3,615 to 3,594 by 02:10 - blocked by the one full-port slot (SW59 open, rule 37b). Shadow scores the blocked trade.",
+      "result": null,
+      "R": null,
+      "max_hold_h": 48.0,
+      "limit": true,
+      "filled": 1796088300000
     }
   ],
   "account_no": 4,
