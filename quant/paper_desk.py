@@ -288,10 +288,11 @@ def process(s):
                 continue
             if b["T"] > end:
                 break
-            if o.get("tag") and isinstance(o["stop"], (int, float)) and (
+            if isinstance(o["stop"], (int, float)) and (
                     (o["side"] == "short" and b["h"] >= o["stop"]) or (o["side"] == "long" and b["l"] <= o["stop"])):
                 # rule 36: a retest order whose stop trades BEFORE it fills is void - a later fill would sit with its
-                # stop inside the squeeze/flush extreme (SW53 HYPE 2026-11-29: stop 62.6, squeezed to 62.9; SW54 BTC: stop 59,740, squeezed to 60,086)
+                # stop inside the squeeze/flush extreme (SW53 HYPE 2026-11-29: stop 62.6, squeezed to 62.9; SW54 BTC: stop 59,740, squeezed to 60,086).
+                # Applies to every close-trigger order, tagged or not (SW64 gold 2026-12-02: stop 3,656, spiked to 3,687.5 untagged)
                 s["orders"].remove(o)
                 events.append(f"VOID {o['id']}: {tf} candle traded {px(b['h'] if o['side'] == 'short' else b['l'])} through the stop "
                               f"{px(o['stop'])} before any fill at {iso(b['T'] + 1)} - setup invalidated, order cancelled (log a shadow)")
