@@ -2845,3 +2845,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-02 21:12 UTC — price 59,499
 21:11 UTC Dec 2: flat, room $49.55 (equity $9,749.55). Scores: BTC short 89 / long 11; ETH short 100 / long 0; HYPE short 56 / long 44; XAU short 56 / long 44. No trade: crypto 15m ATR 0.33-0.69% vs ~0.4% max full-port stop (rule 26 forbids tightening); gold 3,666 holds above all EMAs with no side >= 60. BTC 59,508 under the 1h EMA50 in the 59,181-60,180 range. Gold spot closes Fri 21:00 for the weekend (rule 38). News: Russian strikes on Kyiv, auto tariffs.
+
+## 2026-12-02 22:12 UTC — price 59,342
+22:11 UTC Dec 2: flat, room $49.55 (equity $9,749.55). SH63 shadow (SW62 BTC short voided at 08:00 by rule 36) hit its 59,035 target = +1.50R as BTC broke to 58,932 - lessons shadow row added with a rule-36 scorecard (SH57 +1.47R, SH58 -1R, SH63 +1.5R; gold SH62/64/65 open). Scores: BTC short 100 / long 0; ETH short 100 / long 0; HYPE short 56 / long 44; XAU short 56 / long 44. No trade: BTC/ETH/HYPE 15m ATR 0.36-0.75% vs ~0.4% max full-port stop the room allows (rule 26); shorting 59,300 now is also chasing the break. Gold 3,666 range, no side >= 60. News: Salesforce AI-growth fears, ETF exodus analysis.
