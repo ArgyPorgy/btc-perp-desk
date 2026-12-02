@@ -2,7 +2,32 @@
   "start_equity": 10000.0,
   "equity": 9890.35439853851,
   "risk_pct": 0.5,
-  "orders": [],
+  "orders": [
+    {
+      "id": "SW60",
+      "symbol": "XAUUSDT",
+      "book": "swing",
+      "side": "short",
+      "trigger": "close_below",
+      "tf": "1h",
+      "level": 3612.0,
+      "stop": 3635.0,
+      "target": null,
+      "target_r": 1.5,
+      "manage": "tp1_trail",
+      "oco": null,
+      "note": "Gold retest short: XAU confluence -9/9 (short 100), below 1h/4h EMA50 and daily EMAs, longs heavily crowded (funding +0.0146%). Needs a tag of 3,622 (15m EMA50 / back into the broken 3,616-3,626 range) then a 1H close back below 3,612 (1h confirmation per the SH60 note - gold reclaims broken lows fast). Stop 3,635 = 3,626.2 range high + 1 ATR(15m) 5.9, pushed past the 3,630 round (rule 35). Risk ~0.64% = ~$73 stop-out incl fees, within the rule-39 budget (~$114 = 60% of $190 room). Target 1.5R ~3,577.5 (through the 3,594 low). Rule 36 voids it if 3,635 trades first. No gold entries Fri 11:30-13:30 (NFP) or over the weekend.",
+      "conf": 100.0,
+      "risk_pct": null,
+      "notional": 9890.35439853851,
+      "full_port": true,
+      "max_hold_h": 168,
+      "created_ms": 1796170473680.4883,
+      "arm": null,
+      "tag": 3622.0,
+      "expires_ms": 1796256000000
+    }
+  ],
   "positions": [],
   "closed": [
     {
