@@ -25,7 +25,9 @@
       "created_ms": 1796177568668.442,
       "arm": null,
       "tag": 3600.0,
-      "expires_ms": 1796256000000
+      "expires_ms": 1796256000000,
+      "tagged_ms": 1796184300000,
+      "tag_extreme": 3603.2
     }
   ],
   "positions": [],
