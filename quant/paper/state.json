@@ -259,10 +259,11 @@
       "stop": 3635.0,
       "target": 3577.5,
       "why": "SW60 re-based (cancelled untagged): gold broke the 3,594 low to 3,580 without bouncing to the 3,622 tag; replaced by SW61 at the newly broken 3,594-3,602 shelf. Shadow scores the original plan.",
-      "result": null,
-      "R": null,
+      "result": "target",
+      "R": 1.5,
       "max_hold_h": 22.0,
-      "limit": true
+      "limit": true,
+      "filled": 1796186700000
     }
   ],
   "account_no": 4,
