@@ -2836,3 +2836,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-02 18:12 UTC — price 59,463
 18:11 UTC Dec 2: flat, room $49.55 (equity $9,749.55). Scores: BTC short 89 / long 11; ETH short 100 / long 0; HYPE short 56 / long 44; XAU short 56 / long 44. No trade: crypto stops cannot fit the room (15m ATR 0.42-0.67% vs ~0.4% max full-port stop incl fees, rule 26 forbids tightening); gold, the only market that fits, has no side >= 60 (3,661 above all EMAs after the 3,687.5 spike, 1h taker -20,745 XAU - two-way). BTC 59,480 coiling 59,337-60,180 under the 1h EMA50. News: frozen USD1 from the Binance hack returned (impact 3, no tape reaction).
+
+## 2026-12-02 19:13 UTC — price 59,662
+19:11 UTC Dec 2: flat, room $49.55 (equity $9,749.55). Scores: BTC short 89 / long 11; ETH short 100 / long 0; HYPE short 56 / long 44; XAU short 56 / long 44. No trade: crypto 15m ATR 0.39-0.65% exceeds the ~0.4% max full-port stop the room allows (rule 26 forbids a tighter stop); gold (3,667, above all EMAs, 1h taker -19,254 XAU) has no side >= 60. BTC 59,617 in a 59,181-60,180 range under the 1h EMA50. News: Fidelity Hyperliquid fund trust (HYPE +, not an ETF yet), SEC picks.
