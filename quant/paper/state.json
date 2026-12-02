@@ -25,7 +25,9 @@
       "created_ms": 1796199174210.3547,
       "arm": null,
       "tag": 3630.0,
-      "expires_ms": 1796277600000
+      "expires_ms": 1796277600000,
+      "tagged_ms": 1796200200000,
+      "tag_extreme": 3632.0
     }
   ],
   "positions": [],
@@ -289,7 +291,8 @@
       "result": null,
       "R": null,
       "max_hold_h": 22.0,
-      "limit": true
+      "limit": true,
+      "filled": 1796201700000
     }
   ],
   "account_no": 4,
