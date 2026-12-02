@@ -1,30 +1,9 @@
 {
   "start_equity": 10000.0,
-  "equity": 9890.35439853851,
+  "equity": 9749.545803849118,
   "risk_pct": 0.5,
   "orders": [],
-  "positions": [
-    {
-      "id": "SW65",
-      "symbol": "BTCUSDT",
-      "book": "swing",
-      "side": "short",
-      "entry": 59295.5,
-      "stop": 60080.0,
-      "target": 58118.75,
-      "qty": 0.16679772324271672,
-      "risk_pct": 1.323,
-      "opened_ms": 1796224500000,
-      "note": "Rule-27 retest short of the broken 59,500 range low: BTC confluence -5/9 (short 78) +10 catalyst the tape confirms (Reuters: Fed to hike this month and early next year, 10y >5%; BTC -0.9% since, 15m broke down w/ volume, taker -2,715 BTC; funding +0.0100% = longs paying, not crowded short) = 88. Tag 59,500, fill on a 15m close back below 59,400; stop 60,080 = past the 60,063 5m swing high and the 60,000 round/put wall (rule 35), >1 ATR(15m) 213 past the 59,560 old low (rule 26). ~1.15% stop = ~$123 incl fees = ~65% of the $190 room - rule 39 allows it only because the score is >=80. TP1 1.5R ~58,380 stays above the 58,351 flush low.",
-      "max_hold_h": 168,
-      "conf": 88.0,
-      "manage": "tp1_trail",
-      "orig_qty": 0.16679772324271672,
-      "orig_stop": 60080.0,
-      "partials": [],
-      "checked_ms": 1796227800000
-    }
-  ],
+  "positions": [],
   "closed": [
     {
       "id": "SW51",
@@ -109,6 +88,31 @@
       "reason": "stop",
       "pnl": -245.51607748022772,
       "R": -1.0435832249674903
+    },
+    {
+      "id": "SW65",
+      "symbol": "BTCUSDT",
+      "book": "swing",
+      "side": "short",
+      "entry": 59295.5,
+      "stop": 60080.0,
+      "target": 58118.75,
+      "qty": 0.16679772324271672,
+      "risk_pct": 1.323,
+      "opened_ms": 1796224500000,
+      "note": "Rule-27 retest short of the broken 59,500 range low: BTC confluence -5/9 (short 78) +10 catalyst the tape confirms (Reuters: Fed to hike this month and early next year, 10y >5%; BTC -0.9% since, 15m broke down w/ volume, taker -2,715 BTC; funding +0.0100% = longs paying, not crowded short) = 88. Tag 59,500, fill on a 15m close back below 59,400; stop 60,080 = past the 60,063 5m swing high and the 60,000 round/put wall (rule 35), >1 ATR(15m) 213 past the 59,560 old low (rule 26). ~1.15% stop = ~$123 incl fees = ~65% of the $190 room - rule 39 allows it only because the score is >=80. TP1 1.5R ~58,380 stays above the 58,351 flush low.",
+      "max_hold_h": 168,
+      "conf": 88.0,
+      "manage": "tp1_trail",
+      "orig_qty": 0.16679772324271672,
+      "orig_stop": 60080.0,
+      "partials": [],
+      "checked_ms": 1796230500000,
+      "exit": 60080.0,
+      "closed_ms": 1796230500000,
+      "reason": "stop",
+      "pnl": -140.80859468939173,
+      "R": -1.0760838113448055
     }
   ],
   "shadow": [
