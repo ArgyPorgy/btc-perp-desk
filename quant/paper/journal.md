@@ -2860,3 +2860,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-03 02:13 UTC — price 59,527
 02:11 UTC Dec 3: flat, room $49.55 (equity $9,749.55). Scores: BTC short 100 / long 0; ETH short 89 / long 11; HYPE short 78 / long 22; XAU short 56 / long 44. BTC 59,527 is retesting the broken 59,320-59,620 zone from below (15m back above its EMA50, under the EMA200 59,773); ETH 1,667 retesting 1,662-1,670. The retest short is valid but its stop must clear the squeeze extreme (BTC 59,829-60,180 / ETH 1,680-1,698) = 0.6-1.1% -> $60-110 vs $49.55 room: rule 34 skip. HYPE 64.1 chasing. Gold 3,675 back up to the range top (3,687.5 high), no side >= 60. No trade.
+
+## 2026-12-03 03:12 UTC — price 59,391
+03:11 UTC Dec 3: flat, room $49.55 (equity $9,749.55). Scores: BTC short 100 / long 0; ETH short 100 / long 0; HYPE short 78 / long 22; XAU long 56 / short 44. BTC 59,395 rolled over from the 59,619 retest high (under the 15m EMA50/200); ETH 1,661.5 off the 1,670.65 retest high. Shorts are valid but need stops past the squeeze extremes (BTC 59,829+ / ETH 1,680+) = 0.7-1.1% -> over the $49.55 room (rule 34). HYPE 63.8 chasing. Gold 3,675 at the range top (high 3,685.7), long 56 < 60. No trade. Today ISM Services 15:00 -> no entries 13:00-15:00.
