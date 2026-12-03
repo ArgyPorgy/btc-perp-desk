@@ -2881,3 +2881,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-03 09:12 UTC — price 55,815
 09:11 UTC Dec 3: flat, room $49.55 (equity $9,749.55). BTC 55,871 (low 55,579) grinding toward the 55,127 S20 20-day low (0.8% away); ETH 1,567.5 (low 1,556), taker still heavily negative; HYPE 61.5 basing 61.0-61.9 (funding +0.0100%); gold 3,664 mid-range. Scores: BTC short 100 / long 0; ETH short 100 / long 0; HYPE short 78 / long 22; XAU long 56 / short 44. No trade: crypto 5.4-6.9% under its 15m/1h EMA200 (chasing into the 55,127 low), 15m ATR ~0.8% vs ~0.4% room-limited stop; no longs against -9/9; gold 56 < 60. Blackout 13:00-15:00 for ISM Services.
+
+## 2026-12-03 10:13 UTC — price 53,768
+10:11 UTC Dec 3 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. BTC broke the S20 low 55,127 and flushed to 52,037 (now 53.8K, 15m ATR 1.38%); ETH 1,536 (low 1,503), HYPE 60.3. Gold ripped to 3,729 (+65 in the hour, above the 3,696 swing high). Scores long/short: BTC 0/100, ETH 0/100, HYPE 22/78, XAU 56/44. No trade: crypto shorts would be chasing a 4% flush with stops >1 ATR (≥1.4%) that can't fit $49.55 (rule 34/39); gold long 56 <60 and chasing a vertical candle; ISM blackout 13:00-15:00. SH65 (gold 3,630 limit short) unfilled, still open (22h hold).
