@@ -301,8 +301,8 @@
       "stop": 3648.0,
       "target": 3565.5,
       "why": "SW63 voided by rule 36: tagged 3,630 at 08:30, gold ground up to 3,648.3 (0.3 through the 3,648 stop) at 13:00 with no 1h close below 3,615. Third retest void today (SW61, SW62, SW63). Shadow scores the plan as if the void rule did not exist.",
-      "result": null,
-      "R": null,
+      "result": "no fill",
+      "R": 0.0,
       "max_hold_h": 17.0,
       "limit": true
     },
