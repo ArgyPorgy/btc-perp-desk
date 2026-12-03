@@ -315,8 +315,8 @@
       "stop": 3656.0,
       "target": 3591.0,
       "why": "SW64 cancelled (rule 36, now extended to untagged orders): gold spiked to 3,687.5 through the 3,656 stop before any 1h close below 3,630. Shadow scores the plan as if it had stayed.",
-      "result": null,
-      "R": null,
+      "result": "no fill",
+      "R": 0.0,
       "max_hold_h": 22.0,
       "limit": true
     },
