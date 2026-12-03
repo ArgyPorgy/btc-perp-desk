@@ -319,6 +319,20 @@
       "R": null,
       "max_hold_h": 22.0,
       "limit": true
+    },
+    {
+      "id": "SH66",
+      "symbol": "BTCUSDT",
+      "side": "short",
+      "entry": 52493.4,
+      "at_ms": 1796299200000,
+      "stop": 56496.4,
+      "target": 46488.8,
+      "why": "B20 fired (4h close 52,493 < 20d low 55,127, bear regime; score 100+15=115) but a full-port stop-out at 56,496 is -7.6% = ~$750 vs $49.55 room (rule 34): skipped",
+      "result": null,
+      "R": null,
+      "max_hold_h": 168.0,
+      "limit": false
     }
   ],
   "account_no": 4,
