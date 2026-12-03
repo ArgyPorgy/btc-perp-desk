@@ -2902,3 +2902,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-03 16:12 UTC — price 54,346
 16:11 UTC Dec 3 (4h close) — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. BTC 4h closed 54,644 after wicking to 50,810: S10/S20 sweep-reclaim LONG signals fired (wick < 52,037 < close; stop 50,759, ~7% away; +0.14/+0.17R/trade, marginal). Score BTC long 0+5=5: against a -9/9 confluence, not a plan, not shadowed (context only); the stop could not fit the room anyway. ETH 1,612, HYPE 65.4 (back above 15m/1h EMAs), gold 3,767 (under the 4h EMA200 3,783). Scores long/short: BTC 0/100 (B20 short 115, S20 long 5), ETH 11/89, HYPE 44/56, XAU 56/44. No trade: nothing >=60 fits a ~0.4% max stop (crypto 15m ATR 1.2-1.8%, gold 0.41%). SH66 (B20 shadow 52,493) ~-0.48R as BTC reclaims 54K.
+
+## 2026-12-03 17:12 UTC — price 53,959
+17:11 UTC Dec 3 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. Quiet hour: BTC 53.9K (range 53.75-55.0K), ETH 1,607, HYPE 65.3 (holding above 1h EMA200), gold 3,750 (3,735-3,786 range). Scores long/short: BTC 0/100 (B20 short 115 / S20 long 5), ETH 11/89, HYPE 44/56, XAU 56/44. No trade: nothing >=60 can fit a ~0.4% full-port stop (crypto 15m ATR 1.1-1.6%, gold 0.38% + level buffer). SH66 (B20 shadow 52,493) ~-0.36R.
