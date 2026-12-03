@@ -2893,3 +2893,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-03 13:13 UTC — price 52,246
 13:11 UTC Dec 3 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. ISM blackout (13:00-15:00): no entries. BTC flushed to 50,810 then bounced to 52.1K (Strategy -18% headline), ETH 1,532 (low 1,478), HYPE 59.3, gold new high 3,786. Scores long/short: BTC 0/100 (B20 short still live, 115), ETH 0/100, HYPE 11/89, XAU 56/44. No trade: blackout; crypto stops (15m ATR 1.2-1.7%) cannot fit ~0.4% room; gold long 56 <60 and vertical. SH65 resolved 0R (limit 3,630 never filled) -> gold rule-36 voids SH62/SH64/SH65 all 0R; scorecard closed in lessons (keep rule 36). SH66 (B20 shadow) open, BTC just under its 52,493 entry.
+
+## 2026-12-03 14:12 UTC — price 53,390
+14:11 UTC Dec 3 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. ISM blackout until 15:00: no entries. Relief bounce: BTC 53.4K (off 50,810; fear gauge at post-FTX high), ETH 1,576 (off 1,478), HYPE 62.4 (off 57.06); gold eased to 3,748 from 3,786. Scores long/short: BTC 0/100 (B20 short live, 115), ETH 0/100, HYPE 11/89, XAU 56/44. No trade: blackout; crypto 15m ATR 1.3-1.8% vs ~0.4% max stop; gold long 56 <60. SH66 (B20 shadow, 52,493) ~-0.22R as BTC bounces.
