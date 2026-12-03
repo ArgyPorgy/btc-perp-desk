@@ -272,8 +272,8 @@
       "stop": 3621.0,
       "target": 3548.5,
       "why": "SW61 voided by rule 36: tagged 3,600 at 04:05, then gold squeezed to 3,625 through the 3,621 stop before any 1h close below 3,592. Shadow scores the plan as if the void rule did not exist.",
-      "result": null,
-      "R": null,
+      "result": "no fill",
+      "R": 0.0,
       "max_hold_h": 18.0,
       "limit": true
     },
