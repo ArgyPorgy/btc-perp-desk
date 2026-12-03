@@ -2911,3 +2911,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-03 19:12 UTC — price 51,655
 19:11 UTC Dec 3 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. BTC 51.6K (back under the 52,037 sweep level; the 16:00 S20 long is failing), ETH 1,577, HYPE 64.6, gold 3,768 (3,743-3,786 range, 15m ATR 0.30%). Scores long/short: BTC 0/100 (B20 short 115), ETH 0/100, HYPE 44/56, XAU 56/44. No trade: crypto shorts sit just above the 50,810/1,478 flush lows with 15m ATR 1.0-1.5% vs ~0.4% max full-port stop; gold long 56 <60. SH66 (B20 shadow 52,493) ~+0.22R.
+
+## 2026-12-03 20:11 UTC — price 52,611
+20:11 UTC Dec 3 (4h close) — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. BTC 4h closed 51,337 (low 51,183), then +2.6% pop to 52.9K on 'Trump says US should lower rates, spoke with Fed Chair Warsh'. ETH 1,613, HYPE 64.0, gold 3,764 (still capped by the 4h EMA200 3,783). Scores long/short: BTC 0/100 (B20 short 115; S20 long from 16:00 negated), ETH 0/100, HYPE 11/89, XAU 56/44. No trade: crypto shorts into a headline pop with 15m ATR 1.1-1.7% vs ~0.4% max full-port stop; gold long 56 <60 and sitting under 4h EMA200. D1F: none. SH66 (B20 shadow 52,493) ~-0.07R.
