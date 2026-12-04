@@ -2962,3 +2962,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-04 12:12 UTC — price 51,200
 12:11 UTC Dec 4 (4h close, NFP blackout) — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. No entries until 13:30 (NFP). BTC 4h closed 51,097 after wicking to 50,068 under the 20d low 50,136: S10/S20 sweep-reclaim LONG signals (stop 50,018, marginal +0.14/+0.17R) - score 0+5=5 against a -9/9 confluence: context only. ETH 1,568, HYPE 63.1, gold 3,660 (spiked to 3,667 over the box, stop of shadow SH69 at 3,670.5 not hit). Scores long/short: BTC 0/100 (B20 short 115 / S20 long 5), ETH 11/89, HYPE 33/67, XAU 22/78. Shadows: SH66 ~+0.35R, SH68 ~-0.24R, SH69 ~-0.20R.
+
+## 2026-12-04 13:12 UTC — price 51,917
+13:11 UTC Dec 4 (NFP blackout) — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. No entries until 13:30. BTC 51.9K (bounced off 50,068; S20 sweep long from 12:00 working so far), ETH 1,575, HYPE 63.9, gold 3,643 (back to the box low). Scores long/short: BTC 11/89, ETH 11/89, HYPE 33/67, XAU 22/78. Shadow SH69 (gold box-top short 3,657.4, passed at 11:11) ~+1.0R at its 2h time limit - the pass looks costly so far; resolves next run. SH66 ~+0.15R, SH68 ~-0.62R.
