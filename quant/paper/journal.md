@@ -2950,3 +2950,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-04 08:12 UTC — price 50,610
 08:10 UTC Dec 4 (4h close) — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. B20 FIRED AGAIN: BTC 4h closed 50,586 below the 20d low 50,810 (low 50,136) -> short 50,586 stop 52,708 target 47,404; score 115 but a full-port stop-out is -4.2% (~$420) vs $49.55 room: rule 34 skip, shadow SH68 (168h). BTC now 50.8K, ETH 1,549, HYPE 63.2, gold 3,650 (broke 3,643.5, low 3,637). Scores long/short: BTC 0/100 (115 w/ B20), ETH 11/89, HYPE 33/67, XAU 11/89. No trade: every short's stop (crypto 15m ATR 0.9-1.3%, gold 0.26%) exceeds the ~0.2% a 60%-of-room full-port stop allows (rule 39). NFP blackout 11:30-13:30. SH66 (first B20, 52,493) ~+0.43R.
+
+## 2026-12-04 09:12 UTC — price 50,902
+09:11 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. BTC 50.9K (low 50,068; B20 short from 08:00 still the live signal, shadowed as SH68), ETH 1,546, HYPE 61.7 (new low 60.68), gold 3,644 (3,637-3,658 range). Scores long/short: BTC 0/100 (115 w/ B20), ETH 0/100, HYPE 22/78, XAU 11/89. No trade: shorts at their lows with stops >= 1 ATR(15m) (crypto 0.9-1.5%, gold 0.26%) vs ~0.2% a 60%-of-room full-port stop allows (rule 39). NFP blackout 11:30-13:30. Shadows: SH66 ~+0.40R, SH68 ~-0.14R.
