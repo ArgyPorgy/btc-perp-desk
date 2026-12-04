@@ -2941,3 +2941,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-04 05:12 UTC — price 51,570
 05:10 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. Everything sliding into NFP: BTC 51.6K, ETH 1,575, HYPE 62.2 (at its 62.08 low), gold 3,678 (lost the 3,683-3,696 breakout zone). Scores long/short: BTC 0/100, ETH 11/89, HYPE 11/89, XAU 33/67. Gold short 67 is eligible but does not fit: 1 ATR(15m) alone is 9.3 (0.25%) vs the ~7.5 a 60%-of-room stop allows (rule 39; raw 67 <80 so no 60-100% exception), and a structural stop above 3,705 (+1 ATR) is ~37 away. Crypto shorts: 15m ATR 0.7-1.1% vs ~0.4%. No trade. NFP blackout 11:30-13:30. SH66 (B20 shadow 52,493) ~+0.22R.
+
+## 2026-12-04 06:12 UTC — price 51,748
+06:11 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. Gold flushed to 3,650 (now 3,656, through the 1h EMA200 3,662; the 3,643.5 swing low just below); ETH new leg to 1,543, BTC 51.7K, HYPE 62.0 (lost 62.08). Scores long/short: BTC 0/100, ETH 0/100, HYPE 22/78, XAU 22/78. No trade: gold short 78 would chase 28 points off 3,678 into the 3,643 low, and 1 ATR(15m) alone (9.7) exceeds the ~7.5 a 60%-of-room stop allows (rule 39, raw 78 <80); crypto 15m ATR 0.8-1.0% vs ~0.4%. NFP blackout 11:30-13:30. SH66 (B20 shadow 52,493) ~+0.20R.
