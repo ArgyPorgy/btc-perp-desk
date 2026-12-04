@@ -358,8 +358,8 @@
       "stop": 52707.7,
       "target": 47403.5,
       "why": "B20 fired again (4h close 50,586 < new 20d low 50,810, bear regime; score 100+15=115) but the full-port stop-out at 52,708 is -4.2% = ~$420 vs $49.55 room (rule 34): skipped",
-      "result": null,
-      "R": null,
+      "result": "stop",
+      "R": -1.0,
       "max_hold_h": 168.0,
       "limit": false
     },
@@ -372,8 +372,8 @@
       "stop": 3670.5,
       "target": 3637.7,
       "why": "Gold box-top short (raw 89, rule-39 exception allows 60-100% of room): stop 1 ATR(7.7) over the 3,661.6 box high + past 3,670 = 3,670.5, stop-out ~$45 = 90% of the $49.55 room; TP 1.5R 3,637.7 = the day's low; would have to be flat by 13:11 for NFP (rule 38). Skipped: a 90%-of-room bet on a 2h pre-NFP box fade with its target on the day's low.",
-      "result": null,
-      "R": null,
+      "result": "time",
+      "R": 1.3129770992366712,
       "max_hold_h": 2.0,
       "limit": false
     }
