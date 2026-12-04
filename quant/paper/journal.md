@@ -2968,3 +2968,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-04 14:12 UTC — price 52,072
 14:11 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. NFP -6K vs +90K exp (big miss): gold ripped 3,640 -> 3,739 (+2.7%), BTC squeezed to 52.7K (52.1K now), ETH 1,585, HYPE 63.4. Shadows resolved: SH69 (gold box-top short I passed at 11:11) +1.31R at its 13:11 time exit, before the data (~+$36 missed); SH68 (second B20) stopped -1.00R in the squeeze (room rule saved it). Lessons rows added; shadow running total +4.82R. Scores long/short: BTC 0/100, ETH 11/89, HYPE 33/67, XAU 44/56. No trade: crypto shorts into a post-data squeeze with stops 0.85-1.2% vs ~0.4%; gold <60 either side after a vertical move (15m ATR now 0.38%). Gold weekend lock from 21:00. SH66 (first B20, 52,493) ~+0.09R.
+
+## 2026-12-04 15:12 UTC — price 51,063
+15:11 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. Post-NFP fade in crypto: BTC 51.1K (from 52.7K), ETH 1,558, HYPE 62.2; gold holding the jump at 3,731 (3,697-3,742 range, 15m ATR 0.38%). Scores long/short: BTC 0/100, ETH 0/100, HYPE 22/78, XAU 44/56. No trade: crypto shorts mid-range with 15m ATR 1.0-1.3% vs ~0.4% max full-port stop; gold <60 either side. Gold weekend lock from 21:00. SH66 (first B20, 52,493) ~+0.35R.
