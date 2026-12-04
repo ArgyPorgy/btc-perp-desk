@@ -343,10 +343,11 @@
       "stop": 3725.3,
       "target": 3744.6,
       "why": "SW67 cancelled 01:11: gold long score fell 67 -> 56 (<60, rule 23) after gold ran to 3,756 without filling (low 3,733.1, 0.1 above the limit). Shadow scores the plan as if it had stayed to its 06:00 expiry.",
-      "result": null,
-      "R": null,
+      "result": "target",
+      "R": 1.5064935064935303,
       "max_hold_h": 6.0,
-      "limit": true
+      "limit": true,
+      "filled": 1796350200000
     }
   ],
   "account_no": 4,

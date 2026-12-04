@@ -2929,3 +2929,6 @@ GOLD ADDED (user request, 16:15 UTC Mon 30 Nov): XAUUSDT perp now in paper_desk.
 
 ## 2026-12-04 01:12 UTC — price 53,276
 01:11 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. SW67 (gold limit long 3,733) missed by 0.1 (low 3,733.1) and gold ran to 3,756; gold long score fell 67 -> 56, so SW67 cancelled (rule 23: trade only >=60) and logged as shadow SH67 (to its 06:00 expiry). BTC 53.3K, ETH 1,616, HYPE 65.9, gold 3,752. Scores long/short: BTC 0/100, ETH 22/78, HYPE 67/33 -> 52 (-15 alt long while BTC long <50), XAU 56/44. No trade: crypto stops (15m ATR 0.95-1.4%) cannot fit ~0.4%; gold <60. SH66 (B20 shadow 52,493) ~-0.21R.
+
+## 2026-12-04 02:12 UTC — price 52,356
+02:10 UTC Dec 4 — flat, equity $9,749.55 (-2.50%), static $9,700 binds, room $49.55. Gold reversed 3,756 -> 3,731.8 (low 3,730.6): the cancelled SW67 limit (3,733) would have filled; shadow SH67 now live, stop 3,725.3 (~6.5 away). BTC 52.5K, ETH 1,602, HYPE 64.7. Scores long/short: BTC 0/100, ETH 22/78, HYPE 56/44, XAU 56/44. No trade: crypto stops (15m ATR 0.9-1.3%) cannot fit ~0.4%; gold long 56 <60 (and now losing the 3,733 low it was bought at). SH66 (B20 shadow 52,493) ~+0.01R.
