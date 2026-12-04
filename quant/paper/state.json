@@ -2,7 +2,32 @@
   "start_equity": 10000.0,
   "equity": 9749.545803849118,
   "risk_pct": 0.5,
-  "orders": [],
+  "orders": [
+    {
+      "id": "SW67",
+      "symbol": "XAUUSDT",
+      "book": "swing",
+      "side": "long",
+      "trigger": "limit",
+      "tf": "4h",
+      "level": 3733.0,
+      "stop": 3725.3,
+      "target": null,
+      "target_r": 1.5,
+      "manage": "tp1_trail",
+      "oco": null,
+      "note": "Gold long 67 (confluence +3/9, untested on gold so no +15; no lesson hit): limit at the 3,732.8 day low/double bottom (range 3,733-3,786 all Thu), stop 1 ATR(15m 7.5) below it at 3,725.3 (rule 26). Stop-out ~$30 incl. fees = ~60% of $49.55 room (rule 39 cap). TP1 1.5R 3,744.6 then trail (rule 29); range high 3,773 / 4h EMA200 3,782 above. Expires 06:00 + 6h max hold: flat before NFP 13:30 (rule 38).",
+      "conf": 67.0,
+      "risk_pct": null,
+      "notional": 9749.545803849118,
+      "full_port": true,
+      "max_hold_h": 6,
+      "created_ms": 1796343167954.8047,
+      "arm": null,
+      "tag": null,
+      "expires_ms": 1796364000000
+    }
+  ],
   "positions": [],
   "closed": [
     {
