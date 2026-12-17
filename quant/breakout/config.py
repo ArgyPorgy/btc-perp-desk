@@ -95,12 +95,19 @@ class BreakoutTurboConfig:
     # Expectancy gate
     min_edge_r: float = 0.05  # E[R_net] > this after fees+slip
     min_p_win: float = 0.0  # optional absolute floor; expectancy is primary
+    require_p_win: bool = True  # live/paper entries must supply calibrated p_win
 
     # Quarantine negative-expectancy paths
     scalp_book_enabled: bool = False  # audit: scalps 17% WR, -0.42R avg
 
     # Third-party / social signal copying is prohibited on Breakout
     allow_external_signals: bool = False
+
+    # Stop / cost guards
+    min_stop_pct: float = 0.004  # 0.4% of entry (matches setup_scan MIN_RISK)
+    max_cost_r: float = 0.25  # reject if fee+slip+expected swap > 0.25R
+    max_aggregate_room_fraction: float = 0.50  # all open risk ≤ 50% of binding room
+    default_max_hold_h: float = 120.0  # for expected-swap in pre-trade checks
 
     # Meta-model
     model_C: float = 0.05  # L2 logistic inverse regularization

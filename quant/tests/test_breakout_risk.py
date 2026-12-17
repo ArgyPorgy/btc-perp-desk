@@ -25,9 +25,9 @@ def test_profit_target_and_static_floor(cfg):
     if cfg.start_balance == 10_000:
         assert cfg.profit_target_equity == 10_900
         assert cfg.static_floor == 9_700
-        if cfg.start_balance == 25_000:
-            assert cfg.profit_target_equity == pytest.approx(27_250)
-            assert cfg.static_floor == pytest.approx(24_250)
+    if cfg.start_balance == 25_000:
+        assert cfg.profit_target_equity == pytest.approx(27_250)
+        assert cfg.static_floor == pytest.approx(24_250)
 
 
 def test_static_floor_never_trails_up():

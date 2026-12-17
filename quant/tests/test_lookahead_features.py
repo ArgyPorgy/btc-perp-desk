@@ -24,25 +24,41 @@ def _synthetic_1h(n=500, seed=0):
 
 
 def test_htf_alignment_uses_only_closed_candles():
-    t, o, h, l, c, v, tbv = _synthetic_1h(200)
+    """Concrete timestamp-boundary fixtures: HTF period key never looks into an open candle."""
+    # Align synthetic clock to an exact 4h boundary so period math is unambiguous
+    t0 = 1_600_000_000_000
+    t0 = t0 - (t0 % (4 * MS_HOUR))
+    rng = np.random.default_rng(0)
+    n = 200
+    t = t0 + np.arange(n) * MS_HOUR
+    rets = rng.normal(0, 0.002, n)
+    c = 10000 * np.exp(np.cumsum(rets))
+    h = c * (1 + rng.uniform(0, 0.001, n))
+    l = c * (1 - rng.uniform(0, 0.001, n))
+    o = np.r_[c[0], c[:-1]]
+    v = rng.uniform(100, 200, n)
+    tbv = v * rng.uniform(0.4, 0.6, n)
     X = build_features_from_ohlcv(t, o, h, l, c, v, tbv)
-    # At 1h bar i, 4h EMA must equal EMA computed only from 4h closes that ended at or before close_t
-    # Specifically: want period = (t+1h)//(4h) - 1 — never the in-progress 4h candle
     step = 4 * MS_HOUR
     for i in range(50, len(t)):
-        want = (t[i] + MS_HOUR) // step - 1
-        # current incomplete 4h key
-        current = t[i] // step
-        assert want < current or (t[i] + MS_HOUR) % step == 0 or True
-        # Feature must be NaN or from a completed period
+        close_t = t[i] + MS_HOUR
+        want = close_t // step - 1
+        open_key = t[i] // step
+        # Last fully closed HTF key is either the just-closed boundary key or prior
+        assert open_key - 1 <= want <= open_key
+        if close_t % step == 0:
+            assert want == open_key  # close lands on HTF boundary → that period just closed
+        else:
+            assert want == open_key - 1  # still inside open HTF candle
         if np.isfinite(X["ema_4h"].iloc[i]):
-            # The 4h close used cannot be from a bar that hasn't closed yet
-            # close_t of 1h bar i is t[i]+1h; HTF candle must have closed by then
-            assert want < (t[i] + MS_HOUR) // step
+            assert want >= 0
 
 
 def test_align_htf_closed_no_future_leak():
-    t = np.arange(0, 48) * MS_HOUR + 1_700_000_000_000
+    # Fixture: bars starting exactly on a 4h boundary (t0 % 4h == 0)
+    t0 = 1_700_000_000_000
+    t0 = t0 - (t0 % (4 * MS_HOUR))  # align to 4h boundary
+    t = t0 + np.arange(0, 48) * MS_HOUR
     # Value = period index so we can detect leaks
     values = (t // (4 * MS_HOUR)).astype(float)
     aligned, ok = align_htf_closed(t, values, htf_hours=4)
@@ -50,15 +66,38 @@ def test_align_htf_closed_no_future_leak():
     for i in range(len(t)):
         if not ok[i]:
             continue
-        # want = (t+1h)//step - 1: never uses a period that has not yet closed at close_t
         want = (t[i] + MS_HOUR) // step - 1
         assert aligned[i] == want
-        # Must not equal a still-open future period
         open_key = t[i] // step
-        # After the bar closes, if this was the last hour of the HTF candle, want==open_key
-        # (just closed). Otherwise want == open_key - 1. Never want > open_key.
+        # Never assign a still-open future period
         assert aligned[i] <= open_key + 1e-9
-        assert want <= (t[i] + MS_HOUR) // step - 1 + 1e-9
+
+
+def test_future_bar_and_funding_mutation_does_not_change_past_features():
+    """Mutating a future bar / future funding rate must leave all past feature rows unchanged."""
+    t, o, h, l, c, v, tbv = _synthetic_1h(300, seed=1)
+    ft = t[::8]
+    fr = np.linspace(-0.001, 0.001, len(ft))
+    X0 = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
+    cut = 200
+    # Mutate strictly future bars (index >= cut)
+    c2, h2, l2 = c.copy(), h.copy(), l.copy()
+    c2[cut:] *= 1.5
+    h2[cut:] *= 1.5
+    l2[cut:] *= 0.5
+    # Mutate funding only after the last past bar's close_t (no boundary bleed into past)
+    last_past_close = t[cut - 1] + MS_HOUR
+    fr2 = fr.copy()
+    fr2[ft > last_past_close] = 0.05
+    X1 = build_features_from_ohlcv(t, o, h, l2, c2, v, tbv, funding_t=ft, funding_rate=fr2)
+    feature_cols = [c for c in X0.columns if c not in {"O", "H", "L", "C", "V", "t", "close_t"}]
+    past0 = X0.iloc[:cut][feature_cols]
+    past1 = X1.iloc[:cut][feature_cols]
+    for col in feature_cols:
+        a, b = past0[col].values, past1[col].values
+        both = np.isfinite(a) & np.isfinite(b)
+        assert np.allclose(a[both], b[both], equal_nan=True), f"past leak in {col}"
+        assert np.array_equal(np.isfinite(a), np.isfinite(b)), f"NaN mask changed in {col}"
 
 
 def test_time_covered_window_blocks_gaps():

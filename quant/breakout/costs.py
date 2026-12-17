@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 from .config import BreakoutTurboConfig
 
@@ -35,37 +36,61 @@ class CostModel:
             entry, exit_px, qty
         )
 
+    def swap_usd(self, notional: float, nights: float = 1.0) -> float:
+        return abs(notional) * self.daily_swap_pct * max(0.0, float(nights))
+
+    def expected_nights(self, max_hold_h: float) -> float:
+        """UTC midnight rollovers expected over a hold of max_hold_h hours (conservative ceil)."""
+        import math
+
+        return float(math.ceil(max(0.0, max_hold_h) / 24.0)) if max_hold_h > 0 else 0.0
+
     def stop_out_cost_usd(
-        self, entry: float, stop: float, qty: float, *, include_slippage: bool = True
+        self,
+        entry: float,
+        stop: float,
+        qty: float,
+        *,
+        include_slippage: bool = True,
+        hold_hours: float = 0.0,
     ) -> float:
-        """Dollar loss if stop is hit, including fees (+ optional slippage buffer)."""
-        side = 1.0 if stop < entry else -1.0  # long if stop below entry
+        """Dollar loss if stop is hit, including fees (+ slip) + expected swap."""
         px_loss = abs(entry - stop) * abs(qty)
         fee = self.fee_per_side * (entry + stop) * abs(qty)
         slip = self.slippage_per_side * (entry + stop) * abs(qty) if include_slippage else 0.0
-        # side unused; absolute loss
-        _ = side
-        return px_loss + fee + slip
+        swap = self.swap_usd(entry * abs(qty), self.expected_nights(hold_hours))
+        return px_loss + fee + slip + swap
 
-    def cost_in_r(self, entry: float, stop: float, rr: float = 2.0) -> float:
-        """Round-trip cost expressed in R (stop distance units)."""
+    def cost_in_r(
+        self,
+        entry: float,
+        stop: float,
+        rr: float = 2.0,
+        *,
+        hold_hours: float = 0.0,
+    ) -> float:
+        """Round-trip fee+slip (+ expected swap) expressed in R."""
         risk_px = abs(entry - stop)
         if risk_px <= 0:
             return float("inf")
-        # both sides of the trade: fee+slip on entry and exit notionals ≈ 2 * cost * entry / risk
-        return self.round_trip_pct * entry / risk_px
+        fee_slip_r = self.round_trip_pct * entry / risk_px
+        nights = self.expected_nights(hold_hours)
+        swap_r = (self.daily_swap_pct * nights * entry) / risk_px if nights else 0.0
+        return fee_slip_r + swap_r
 
     def net_r_targets(
-        self, entry: float, stop: float, rr: float = 2.0
+        self,
+        entry: float,
+        stop: float,
+        rr: float = 2.0,
+        *,
+        hold_hours: float = 0.0,
     ) -> tuple[float, float, float]:
-        """Return (R_tp_net, R_sl_net, cost_R) after round-trip fees+slip."""
-        cost_r = self.cost_in_r(entry, stop, rr)
+        """Return (R_tp_net, R_sl_net, cost_R) after fees+slip+expected swap."""
+        cost_r = self.cost_in_r(entry, stop, rr, hold_hours=hold_hours)
         r_tp_net = rr - cost_r
-        r_sl_net = 1.0 + cost_r  # loss magnitude in R
+        r_sl_net = 1.0 + cost_r
         return r_tp_net, r_sl_net, cost_r
-
-    def swap_usd(self, notional: float, nights: int = 1) -> float:
-        return abs(notional) * self.daily_swap_pct * max(0, nights)
 
 
 def round_trip_cost_pct(

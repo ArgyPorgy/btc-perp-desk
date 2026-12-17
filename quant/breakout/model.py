@@ -19,11 +19,22 @@ from .features import META_FEATURES, vote_as_probability
 
 
 def _make_logit(C: float = 0.05) -> LogisticRegression:
-    """sklearn 1.10+ prefers alpha=1/C; keep C for older versions."""
-    try:
-        return LogisticRegression(alpha=1.0 / C, max_iter=2000, solver="lbfgs")
-    except TypeError:
-        return LogisticRegression(C=C, max_iter=2000, solver="lbfgs")
+    """L2 logistic compatible with sklearn <1.10 (C=/penalty=) and >=1.10 (alpha=).
+
+    C is inverse regularization strength (champion default 0.05). Newer sklearn uses
+    alpha ≈ 1/C with l1_ratio=0 for pure L2; `penalty=` was removed there.
+    """
+    import inspect
+
+    params = inspect.signature(LogisticRegression.__init__).parameters
+    if "penalty" in params and "C" in params:
+        return LogisticRegression(C=C, penalty="l2", max_iter=2000, solver="lbfgs")
+    # sklearn 1.10+: alpha multiplies the penalty; l1_ratio=0 → pure L2
+    alpha = (1.0 / float(C)) if C and float(C) > 0 else 0.0
+    kwargs = {"alpha": alpha, "max_iter": 2000}
+    if "l1_ratio" in params:
+        kwargs["l1_ratio"] = 0.0
+    return LogisticRegression(**kwargs)
 
 
 @dataclass
@@ -151,6 +162,7 @@ class CalibratedMetaModel:
         self.platt_a = 1.0
         self.platt_b = 0.0
         self.base_rate = 0.5
+        self.train_n = 0
         self._fitted = False
 
     def fit(
@@ -162,7 +174,10 @@ class CalibratedMetaModel:
     ) -> "CalibratedMetaModel":
         X = np.asarray(X, dtype=float)
         y = np.asarray(y, dtype=int)
+        if not np.isfinite(X).all():
+            raise ValueError("training features contain NaN/inf")
         self.base_rate = float(y.mean()) if len(y) else 0.5
+        self.train_n = int(len(y))
         Xs = self.scaler.fit_transform(X)
         self.model.fit(Xs, y)
         if (
@@ -172,7 +187,10 @@ class CalibratedMetaModel:
             and len(y_calib) >= 20
             and len(np.unique(y_calib)) > 1
         ):
-            raw = self.model.predict_proba(self.scaler.transform(X_calib))[:, 1]
+            Xc = np.asarray(X_calib, dtype=float)
+            if not np.isfinite(Xc).all():
+                raise ValueError("calibration features contain NaN/inf")
+            raw = self.model.predict_proba(self.scaler.transform(Xc))[:, 1]
             z = _logit(raw).reshape(-1, 1)
             pl = _make_logit(1e6)
             pl.fit(z, y_calib)
@@ -186,7 +204,12 @@ class CalibratedMetaModel:
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         if not self._fitted:
             raise RuntimeError("model not fitted")
-        raw = self.model.predict_proba(self.scaler.transform(np.asarray(X, dtype=float)))[:, 1]
+        X = np.asarray(X, dtype=float)
+        if X.ndim == 1:
+            X = X.reshape(1, -1)
+        if not np.isfinite(X).all():
+            raise ValueError("predict_proba features contain NaN/inf")
+        raw = self.model.predict_proba(self.scaler.transform(X))[:, 1]
         if self.calibration == "platt":
             return _sigmoid(self.platt_a * _logit(raw) + self.platt_b)
         return raw
@@ -203,7 +226,7 @@ class CalibratedMetaModel:
             calibration=self.calibration,
             base_rate=self.base_rate,
             C=self.C,
-            train_n=int(getattr(self.model, "n_features_in_", 0)),
+            train_n=int(self.train_n),
         )
 
     @classmethod

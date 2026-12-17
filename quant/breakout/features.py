@@ -6,7 +6,7 @@ Does NOT use indicator vote-percentage as a probability.
 """
 from __future__ import annotations
 
-from typing import Iterable, List, Optional, Sequence
+from typing import Optional, Sequence
 
 import numpy as np
 import pandas as pd
@@ -120,25 +120,40 @@ def build_features_from_ohlcv(
             out[k:] = np.log(C[k:] / C[:-k])
         return out
 
-    sgn = lambda x: np.where(x, 1.0, -1.0)
+    def signed_check(cond: np.ndarray, valid: Optional[np.ndarray] = None) -> np.ndarray:
+        """+1 / -1 where valid; NaN on warmup so checks don't become false -1."""
+        cond = np.asarray(cond)
+        out = np.full(len(C), np.nan)
+        if valid is None:
+            valid = np.ones(len(C), dtype=bool)
+            # treat NaN comparisons as invalid
+            if cond.dtype != bool:
+                valid = valid & np.isfinite(cond.astype(float, copy=False))
+        out[valid] = np.where(np.asarray(cond)[valid], 1.0, -1.0)
+        return out
+
+    r24 = ret(24)
     checks = np.vstack(
         [
-            sgn(e50 > e200),
-            sgn(f4 > s4),
-            sgn(fd > sd),
-            sgn(C > e50),
-            sgn(c4 > f4),
-            sgn(cd > sd),
-            sgn(ret(24) > 0),
-            sgn(delta12 > 0),
-            sgn(C > (hi48 + lo48) / 2),
+            signed_check(e50 > e200, np.isfinite(e50) & np.isfinite(e200)),
+            signed_check(f4 > s4, np.isfinite(f4) & np.isfinite(s4)),
+            signed_check(fd > sd, np.isfinite(fd) & np.isfinite(sd)),
+            signed_check(C > e50, np.isfinite(e50)),
+            signed_check(c4 > f4, np.isfinite(c4) & np.isfinite(f4)),
+            signed_check(cd > sd, np.isfinite(cd) & np.isfinite(sd)),
+            signed_check(r24 > 0, np.isfinite(r24)),
+            signed_check(delta12 > 0, np.isfinite(delta12)),
+            signed_check(C > (hi48 + lo48) / 2, np.isfinite(hi48) & np.isfinite(lo48)),
         ]
     ).T
-    S = checks.sum(1).astype(float)
+    S = np.nansum(checks, axis=1)
     rv24 = pd.Series(lr).rolling(24, min_periods=2).std().values
     rv168 = pd.Series(lr).rolling(168, min_periods=2).std().values
     rv720 = pd.Series(lr).rolling(720, min_periods=2).std().values
-    move48 = np.abs(C - np.r_[np.full(48, np.nan), C[:-48]])
+    if len(C) < 48:
+        move48 = np.full(len(C), np.nan)
+    else:
+        move48 = np.abs(C - np.r_[np.full(48, np.nan), C[:-48]])
     path48 = pd.Series(np.abs(np.r_[0.0, np.diff(C)])).rolling(48, min_periods=1).sum().values
     er48 = move48 / np.maximum(path48, 1e-12)
     lo20 = pd.Series(L).rolling(480, min_periods=1).min().shift(1).values

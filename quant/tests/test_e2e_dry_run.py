@@ -94,17 +94,20 @@ def test_train_cli_on_synthetic(tmp_path):
 
     rng = np.random.default_rng(42)
     n = 400
+    t0 = 1_640_000_000_000
     rows = {c: rng.normal(size=n) for c in META_FEATURES}
     rows["side"] = rng.choice([-1, 1], size=n)
     rows["absS"] = rng.integers(0, 10, size=n).astype(float)
     rows["dow"] = rng.integers(0, 7, size=n).astype(float)
-    # Make y depend on first feature
     rows["y"] = (rows["s_ema_4h"] > 0).astype(int)
+    rows["event_start_ms"] = t0 + np.arange(n) * 3_600_000
+    rows["event_end_ms"] = rows["event_start_ms"] + 48 * 3_600_000
     path = tmp_path / "events.csv"
     pd.DataFrame(rows).to_csv(path, index=False)
     out = tmp_path / "model.json"
-    assert cli_main(["train", "--events", str(path), "--out", str(out)]) == 0
+    assert cli_main(["train", "--events", str(path), "--out", str(out), "--min-test", "1"]) == 0
     assert out.exists()
     data = json.loads(out.read_text())
     assert "coef" in data
     assert data["calibration"] == "platt"
+    assert data["train_n"] > 0

@@ -1,10 +1,12 @@
-"""CLI for Breakout Turbo framework: train / shadow / dry-run / risk-check.
+"""CLI for Breakout Turbo framework: build-events / train / score / shadow / dry-run.
 
 Examples:
   python3 -m breakout.cli risk-demo --start 10000
   python3 -m breakout.cli dry-run
-  python3 -m breakout.cli train --events path/to/events.parquet --out models/meta.json
-  python3 -m breakout.cli shadow-decide --symbol BTCUSDT --side long --entry 100 --stop 98 --p-win 0.45
+  python3 -m breakout.cli build-events --ohlcv path/to/1h.csv --out events.parquet
+  python3 -m breakout.cli train --events events.parquet --out models/meta_logistic.json
+  python3 -m breakout.cli score --ohlcv path/to/1h.csv --side long --model models/meta_logistic.json
+  python3 -m breakout.cli shadow-decide --symbol BTCUSDT --side long --entry 100 --stop 98.5
 """
 from __future__ import annotations
 
@@ -24,6 +26,8 @@ from .config import BreakoutTurboConfig, TURBO_10K, TURBO_25K
 from .costs import CostModel, expectancy_net
 from .decide import CandidateTrade, DecisionEngine
 from .execution import ExecMode, PaperAdapter, TicketFileAdapter, execute_decision
+from .features import META_FEATURES, build_features_from_ohlcv, side_align
+from .labels import label_y_hit_tp, triple_barrier_from_frame
 from .model import CalibratedMetaModel, MetaModelArtifact, score_probabilities
 from .risk import AccountState, OpenPosition, PropRiskEngine, TradeProposal
 
@@ -31,7 +35,46 @@ from .risk import AccountState, OpenPosition, PropRiskEngine, TradeProposal
 def _cfg_from_args(args) -> BreakoutTurboConfig:
     start = float(getattr(args, "start", 10_000) or 10_000)
     slip = float(getattr(args, "slippage", 0.0002) or 0.0002)
-    return BreakoutTurboConfig(start_balance=start, slippage_per_side=slip)
+    scalp = bool(getattr(args, "allow_scalp", False))
+    return BreakoutTurboConfig(
+        start_balance=start,
+        slippage_per_side=slip,
+        scalp_book_enabled=scalp,
+    )
+
+
+def _load_ohlcv(path: Path):
+    """Load OHLCV CSV/parquet. Required: t (or open_time_ms), O/H/L/C/V (case-insensitive)."""
+    import pandas as pd
+
+    if path.suffix == ".parquet":
+        df = pd.read_parquet(path)
+    else:
+        df = pd.read_csv(path)
+    colmap = {c.lower(): c for c in df.columns}
+
+    def col(*names):
+        for n in names:
+            if n.lower() in colmap:
+                return df[colmap[n.lower()]].values
+        raise SystemExit(f"OHLCV missing column (tried {names}); have {list(df.columns)}")
+
+    t = col("t", "open_time_ms", "open_time", "timestamp")
+    o = col("o", "open").astype(float)
+    h = col("h", "high").astype(float)
+    l = col("l", "low").astype(float)
+    c = col("c", "close").astype(float)
+    v = col("v", "volume").astype(float)
+    if "tbv" in colmap or "taker_buy_volume" in colmap:
+        tbv = col("tbv", "taker_buy_volume").astype(float)
+    else:
+        tbv = v * 0.5
+    # Optional funding
+    ft = fr = None
+    if "funding_t" in colmap and "funding_rate" in colmap:
+        ft = df[colmap["funding_t"]].values
+        fr = df[colmap["funding_rate"]].values.astype(float)
+    return t.astype(np.int64), o, h, l, c, v, tbv, ft, fr
 
 
 def cmd_risk_demo(args) -> int:
@@ -59,7 +102,6 @@ def cmd_risk_demo(args) -> int:
         print(f"sample BTC long 1.5% stop: allowed={d.allowed} qty={d.qty:.6f} "
               f"risk=${d.dollar_risk:.2f} ({d.risk_pct_used}%) stop_total=${d.stop_loss_total:.2f} "
               f"lev={d.leverage_used:.2f}x/{d.leverage_cap:.0f}x")
-        # Oversized: 2.8% stop at full-port-like risk should be throttled/refused via room frac
         bad = TradeProposal(
             symbol="HYPEUSDT",
             side="long",
@@ -70,7 +112,6 @@ def cmd_risk_demo(args) -> int:
         )
         d2 = eng.evaluate(state, bad)
         print(f"oversized HYPE 2.8% @ 2.8% risk: allowed={d2.allowed} reason={d2.reason}")
-        # Pass halt
         passed = AccountState(start_balance=start, equity=cfg.profit_target_equity, balance_at_daily_reset=start)
         d3 = eng.evaluate(passed, prop)
         print(f"after +9% pass: allowed={d3.allowed} reason={d3.reason}")
@@ -85,7 +126,6 @@ def cmd_dry_run(args) -> int:
         equity=cfg.start_balance,
         balance_at_daily_reset=cfg.start_balance,
     )
-    # Viable candidate: ~45% win, 2R, wide enough stop that fees don't kill EV
     cand = CandidateTrade(
         symbol="BTCUSDT",
         side="short",
@@ -103,7 +143,6 @@ def cmd_dry_run(args) -> int:
     result = execute_decision(d, adapter, mode=ExecMode.PAPER)
     print("exec:", json.dumps(result, default=str))
 
-    # Quarantined scalp
     scalp = CandidateTrade(
         symbol="ETHUSDT",
         side="long",
@@ -117,7 +156,6 @@ def cmd_dry_run(args) -> int:
     d2 = eng.decide(state, scalp)
     print("scalp quarantine:", d2.reason, f"take={d2.take}")
 
-    # External signal blocked
     ext = CandidateTrade(
         symbol="HYPEUSDT",
         side="long",
@@ -131,12 +169,11 @@ def cmd_dry_run(args) -> int:
     d3 = eng.decide(state, ext)
     print("external signal:", d3.reason, f"take={d3.take}")
 
-    # Negative EV skip → shadow
     weak = CandidateTrade(
         symbol="BTCUSDT",
         side="long",
         entry=100_000.0,
-        stop=99_500.0,  # 0.5% stop → fees eat edge
+        stop=99_500.0,
         target_r=2.0,
         p_win=0.40,
         setup_id="weak",
@@ -144,6 +181,306 @@ def cmd_dry_run(args) -> int:
     d4 = eng.decide(state, weak)
     print("weak EV shadow:", d4.reason, f"EV={d4.expectancy_r:.4f}R shadow={d4.shadow}")
     print("shadow_log_n=", len(eng.shadow_log))
+    return 0
+
+
+def cmd_build_events(args) -> int:
+    """OHLCV → features → side_align → triple_barrier → parquet/CSV events.
+
+    Binary y = 1 iff TP is hit BEFORE stop AND before the vertical barrier;
+    timeouts and stop-outs are y = 0 (conservative — p_win = P(hit TP)).
+    """
+    import pandas as pd
+
+    path = Path(args.ohlcv)
+    if not path.exists():
+        print(f"ohlcv not found: {path}", file=sys.stderr)
+        return 1
+    t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(path)
+    X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
+    # Event indices: bars with finite ATR after warmup, every `stride` bars
+    stride = int(args.stride)
+    horizon = int(args.horizon)
+    warm = max(200, horizon + 10)
+    idx = [i for i in range(warm, len(X) - horizon - 1, stride) if np.isfinite(X["atr"].iloc[i])]
+    if not idx:
+        print("no event indices after warmup", file=sys.stderr)
+        return 1
+    # Alternate long/short by absS sign (or force --side)
+    if args.side == "auto":
+        sides = np.where(X["S"].iloc[idx].values >= 0, 1, -1).astype(int)
+    else:
+        sides = np.full(len(idx), 1 if args.side == "long" else -1, dtype=int)
+
+    costs = CostModel.from_config(BreakoutTurboConfig())
+    lab = triple_barrier_from_frame(
+        X,
+        idx,
+        sides,
+        stop_mult=float(args.stop_mult),
+        rr=float(args.rr),
+        horizon=horizon,
+        costs=costs,
+        bar_hours=float(args.bar_hours),
+    )
+    # y = 1 iff hit_tp (TP before stop and before vertical barrier); timeouts → 0
+    y = label_y_hit_tp(lab["hit_tp"].values)
+    Xs = side_align(X.loc[idx].reset_index(drop=True), sides)
+    # Preserve funding NaNs as 0 after side-align (do NOT dropna the whole frame)
+    for col in list(Xs.columns):
+        if col.startswith("s_funding") or col in ("funding", "funding_z", "s_funding", "s_funding_z"):
+            Xs[col] = Xs[col].fillna(0.0)
+
+    events = Xs.copy()
+    events["event_start_ms"] = X.loc[idx, "close_t"].values.astype(np.int64)
+    # Vertical barrier end (or earlier exit from label)
+    end_idx = lab["j_exit"].values.astype(int)
+    events["event_end_ms"] = X["close_t"].values[end_idx]
+    events["net_r"] = lab["R"].values
+    events["R_gross"] = lab["R_gross"].values
+    events["hit_tp"] = lab["hit_tp"].values.astype(int)
+    events["y"] = y
+    events["side"] = sides
+
+    # Fail loudly if required META_FEATURES missing
+    missing = [c for c in META_FEATURES if c not in events.columns]
+    if missing:
+        print(f"ERROR: missing required feature columns: {missing}", file=sys.stderr)
+        return 1
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.suffix == ".parquet":
+        events.to_parquet(out, index=False)
+    else:
+        events.to_csv(out, index=False)
+    print(json.dumps({
+        "saved": str(out),
+        "n_events": int(len(events)),
+        "y_rate": float(np.nanmean(y)),
+        "timeout_as_y0": True,
+        "note": "y=1 iff TP before stop and before vertical barrier; timeouts are y=0",
+        "features": META_FEATURES,
+    }, indent=2))
+    return 0
+
+
+def cmd_train(args) -> int:
+    """Purged walk-forward train: Platt on purged calib split; Brier/ECE/AUC on OOS test only."""
+    path = Path(args.events)
+    if not path.exists():
+        print(f"events file not found: {path}", file=sys.stderr)
+        return 1
+    import pandas as pd
+
+    from .cv import assert_no_label_leakage, quarterly_walk_forward
+
+    if path.suffix == ".parquet":
+        E = pd.read_parquet(path)
+    else:
+        E = pd.read_csv(path)
+
+    # Fail loudly on missing required columns (never silently drop)
+    required = list(META_FEATURES) + ["y", "event_start_ms", "event_end_ms"]
+    missing = [c for c in required if c not in E.columns]
+    if missing:
+        print(f"ERROR: events missing required columns: {missing}", file=sys.stderr)
+        return 1
+
+    # Sort strictly by timestamp
+    E = E.sort_values("event_start_ms").reset_index(drop=True)
+    # Funding NaNs → 0; do not dropna() the whole dataset
+    for col in META_FEATURES:
+        if "funding" in col:
+            E[col] = E[col].fillna(0.0)
+    feat_ok = E[META_FEATURES].replace([np.inf, -np.inf], np.nan)
+    bad = feat_ok.isna().any(axis=1)
+    if bad.any():
+        # Drop only rows with non-funding NaNs after funding fill — report count
+        print(f"WARNING: dropping {int(bad.sum())} rows with NaN/inf in non-funding features", file=sys.stderr)
+        E = E.loc[~bad].reset_index(drop=True)
+    if len(E) < 50:
+        print(f"ERROR: too few events after clean ({len(E)})", file=sys.stderr)
+        return 1
+
+    y_all = E["y"].astype(int).values
+    X_all = E[META_FEATURES].values.astype(float)
+    start_ms = E["event_start_ms"].values.astype(np.int64)
+    end_ms = E["event_end_ms"].values.astype(np.int64)
+
+    # Span of data → choose walk-forward window that yields ≥1 fold
+    t0 = pd.Timestamp(start_ms.min(), unit="ms", tz="UTC")
+    t1 = pd.Timestamp(start_ms.max(), unit="ms", tz="UTC")
+    first_test = (t0 + pd.DateOffset(months=3)).strftime("%Y-%m-%d")
+    last_end = (t1 + pd.DateOffset(months=3)).strftime("%Y-%m-%d")
+    embargo_h = float(args.embargo_hours)
+
+    folds = list(
+        quarterly_walk_forward(
+            start_ms,
+            end_ms,
+            first_test=first_test,
+            last_test_end=last_end,
+            embargo_hours=embargo_h,
+            min_test=max(1, int(args.min_test)),
+            calib_frac=float(args.calib_frac),
+        )
+    )
+    if not folds:
+        # Fallback: single purged chronological split when span is short (fixtures)
+        print("WARNING: no quarterly folds — using single purged chronological split", file=sys.stderr)
+        n = len(E)
+        cut_te = int(n * 0.70)
+        cut_cal = int(cut_te * (1.0 - float(args.calib_frac)))
+        train_idx = np.arange(0, cut_cal)
+        calib_idx = np.arange(cut_cal, cut_te)
+        test_idx = np.arange(cut_te, n)
+        # Purge: drop train/calib whose label ends after first test start - embargo
+        te_start = start_ms[test_idx].min() if len(test_idx) else start_ms[-1]
+        embargo_ms = int(embargo_h * 3_600_000)
+        keep_tr = end_ms[train_idx] < te_start - embargo_ms
+        keep_ca = end_ms[calib_idx] < te_start - embargo_ms
+        train_idx = train_idx[keep_tr]
+        calib_idx = calib_idx[keep_ca]
+        from .cv import WalkForwardFold
+
+        folds = [
+            WalkForwardFold(
+                fold_id=0,
+                train_idx=train_idx,
+                test_idx=test_idx,
+                test_start_ms=int(te_start),
+                test_end_ms=int(start_ms[test_idx].max()) if len(test_idx) else int(te_start),
+                calib_idx=calib_idx,
+            )
+        ]
+
+    oos_y, oos_p = [], []
+    last_model = None
+    for fold in folds:
+        assert_no_label_leakage(
+            fold.train_idx, fold.test_idx, start_ms, end_ms, embargo_ms=int(embargo_h * 3_600_000)
+        )
+        if len(fold.train_idx) < 30 or len(fold.test_idx) < 1:
+            continue
+        model = CalibratedMetaModel(C=float(args.C), calibration="platt", feature_names=META_FEATURES)
+        X_tr, y_tr = X_all[fold.train_idx], y_all[fold.train_idx]
+        X_ca = X_all[fold.calib_idx] if len(fold.calib_idx) else None
+        y_ca = y_all[fold.calib_idx] if len(fold.calib_idx) else None
+        # Platt calibration strictly on purged calib split (never on test)
+        model.fit(X_tr, y_tr, X_ca, y_ca)
+        p_te = model.predict_proba(X_all[fold.test_idx])
+        oos_y.append(y_all[fold.test_idx])
+        oos_p.append(p_te)
+        last_model = model
+
+    if last_model is None or not oos_y:
+        print("ERROR: no usable walk-forward folds", file=sys.stderr)
+        return 1
+
+    y_oos = np.concatenate(oos_y)
+    p_oos = np.concatenate(oos_p)
+    # Brier / ECE / AUC strictly on out-of-fold test blocks (never calib)
+    rep = score_probabilities(y_oos, p_oos)
+
+    # Refit final artifact on all purged pre-holdout data (train+calib of last fold + earlier)
+    # For deploy: fit on everything except we still report OOS metrics above
+    final = CalibratedMetaModel(C=float(args.C), calibration="platt", feature_names=META_FEATURES)
+    # Use last fold's train+calib for Platt, rest expanding — or full data with last 25% calib purged
+    n = len(E)
+    cut = int(n * 0.75)
+    # Purge: calib/train must end before a synthetic "deploy" cut
+    final.fit(X_all[:cut], y_all[:cut], X_all[cut:], y_all[cut:])
+    # Prefer last WF model if it has more train_n
+    art = (last_model if last_model.train_n >= final.train_n else final).to_artifact()
+    # Actually ship the final refit for production scoring, keep OOS metrics from WF
+    art = final.to_artifact()
+    art.notes = (
+        f"purged WF OOS brier={rep.brier:.4f} auc={rep.auc:.4f} ece={rep.ece:.4f}; "
+        "y=1 iff TP before stop/time; vote-% retired"
+    )
+    out = Path(args.out)
+    art.save(out)
+    print(json.dumps({
+        "saved": str(out),
+        "n": int(n),
+        "n_oos": int(len(y_oos)),
+        "n_folds": len(folds),
+        "features": META_FEATURES,
+        "train_n": art.train_n,
+        "oos": {
+            "brier": rep.brier,
+            "brier_skill_vs_base_%": rep.brier_skill_vs_base,
+            "auc": rep.auc,
+            "ece": rep.ece,
+            "mean_p": rep.mean_predicted,
+            "base_rate": rep.base_rate,
+        },
+    }, indent=2))
+    return 0
+
+
+def cmd_score(args) -> int:
+    """Score calibrated p_win + expectancy_r from a trained artifact + OHLCV features."""
+    model_path = Path(args.model)
+    if not model_path.exists():
+        print(f"model not found: {model_path}", file=sys.stderr)
+        return 1
+    art = MetaModelArtifact.load(model_path)
+    model = CalibratedMetaModel.from_artifact(art)
+
+    if args.ohlcv:
+        t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(Path(args.ohlcv))
+        X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
+        side_i = 1 if args.side == "long" else -1
+        Xs = side_align(X, np.full(len(X), side_i))
+        for col in art.feature_names:
+            if "funding" in col and col in Xs.columns:
+                Xs[col] = Xs[col].fillna(0.0)
+        missing = [c for c in art.feature_names if c not in Xs.columns]
+        if missing:
+            print(f"ERROR: missing feature columns: {missing}", file=sys.stderr)
+            return 1
+        row = Xs.iloc[[-1]][art.feature_names].replace([np.inf, -np.inf], np.nan)
+        if row.isna().any().any():
+            print("ERROR: latest bar has NaN features (warmup?)", file=sys.stderr)
+            return 1
+        p = float(model.predict_proba(row.values)[0])
+        entry = float(args.entry) if args.entry is not None else float(X["C"].iloc[-1])
+    elif args.features_json:
+        feat = json.loads(Path(args.features_json).read_text() if Path(args.features_json).exists() else args.features_json)
+        missing = [c for c in art.feature_names if c not in feat]
+        if missing:
+            print(f"ERROR: missing feature columns: {missing}", file=sys.stderr)
+            return 1
+        row = np.array([[float(feat[c]) for c in art.feature_names]], dtype=float)
+        p = float(model.predict_proba(row)[0])
+        entry = float(args.entry or 100_000)
+    else:
+        print("provide --ohlcv or --features-json", file=sys.stderr)
+        return 1
+
+    stop = float(args.stop) if args.stop is not None else (
+        entry * (0.985 if args.side == "long" else 1.015)
+    )
+    rr = float(args.target_r)
+    costs = CostModel.from_config(_cfg_from_args(args))
+    r_tp, r_sl, cost_r = costs.net_r_targets(entry, stop, rr=rr, hold_hours=float(args.max_hold_h))
+    ev = expectancy_net(p, r_tp, r_sl)
+    out = {
+        "p_win": p,
+        "expectancy_r": ev,
+        "r_tp_net": r_tp,
+        "r_sl_net": r_sl,
+        "cost_r": cost_r,
+        "entry": entry,
+        "stop": stop,
+        "side": args.side,
+        "model": str(model_path),
+        "train_n": art.train_n,
+        "y_definition": "y=1 iff TP before stop and before vertical barrier; timeouts are y=0",
+    }
+    print(json.dumps(out, indent=2))
     return 0
 
 
@@ -155,17 +492,56 @@ def cmd_shadow_decide(args) -> int:
         equity=float(args.equity or cfg.start_balance),
         balance_at_daily_reset=float(args.equity or cfg.start_balance),
     )
+    p_win = args.p_win
+    # Default: score from trained artifact when --p-win omitted
+    if p_win is None:
+        model_path = Path(args.model) if args.model else Path(__file__).resolve().parent / "models" / "meta_logistic.json"
+        if model_path.exists() and args.ohlcv:
+            # Reuse score path
+            ns = argparse.Namespace(
+                model=str(model_path),
+                ohlcv=args.ohlcv,
+                side=args.side,
+                entry=args.entry,
+                stop=args.stop,
+                target_r=args.target_r,
+                max_hold_h=120,
+                start=cfg.start_balance,
+                slippage=cfg.slippage_per_side,
+                features_json=None,
+            )
+            # Inline score
+            art = MetaModelArtifact.load(model_path)
+            model = CalibratedMetaModel.from_artifact(art)
+            t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(Path(args.ohlcv))
+            X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
+            side_i = 1 if args.side == "long" else -1
+            Xs = side_align(X, np.full(len(X), side_i))
+            for col in art.feature_names:
+                if "funding" in col and col in Xs.columns:
+                    Xs[col] = Xs[col].fillna(0.0)
+            row = Xs.iloc[[-1]][art.feature_names].fillna(0.0)
+            p_win = float(model.predict_proba(row.values)[0])
+        elif args.research or args.shadow:
+            p_win = 0.45  # explicit research/shadow fallback only
+            print("WARNING: no model/ohlcv — using research p_win=0.45", file=sys.stderr)
+        else:
+            print("ERROR: calibrated p_win required — pass --p-win or --model + --ohlcv "
+                  "(or --research/--shadow for testing)", file=sys.stderr)
+            return 1
+
     cand = CandidateTrade(
         symbol=args.symbol.upper(),
         side=args.side,
         entry=float(args.entry),
         stop=float(args.stop),
         target_r=float(args.target_r),
-        p_win=float(args.p_win),
+        p_win=float(p_win),
         book=args.book,
         setup_id=args.setup_id or "",
         note=args.note or "",
         is_external_signal=bool(args.external),
+        require_p_win=False if (args.research or args.shadow) else None,
     )
     d = eng.decide(state, cand)
     print(json.dumps(d.to_shadow_record() if not d.take else {
@@ -183,56 +559,6 @@ def cmd_shadow_decide(args) -> int:
     return 0
 
 
-def cmd_train(args) -> int:
-    """Train L2 logistic + Platt on a parquet/csv of labeled events with feature columns."""
-    path = Path(args.events)
-    if not path.exists():
-        print(f"events file not found: {path}", file=sys.stderr)
-        print(
-            "Provide a parquet/csv with columns y + META_FEATURES (see breakout.features). "
-            "Generate via research pipeline or fixtures.",
-            file=sys.stderr,
-        )
-        return 1
-    import pandas as pd
-
-    from .features import META_FEATURES
-
-    if path.suffix == ".parquet":
-        E = pd.read_parquet(path)
-    else:
-        E = pd.read_csv(path)
-    cols = [c for c in META_FEATURES if c in E.columns]
-    if "y" not in E.columns:
-        print("events need binary column y", file=sys.stderr)
-        return 1
-    X = E[cols].replace([np.inf, -np.inf], np.nan).dropna()
-    y = E.loc[X.index, "y"].astype(int).values
-    Xv = X.values
-    n = len(y)
-    cut = int(n * 0.75)
-    model = CalibratedMetaModel(C=float(args.C), calibration="platt", feature_names=cols)
-    model.fit(Xv[:cut], y[:cut], Xv[cut:], y[cut:])
-    p = model.predict_proba(Xv[cut:])
-    rep = score_probabilities(y[cut:], p)
-    out = Path(args.out)
-    model.to_artifact().save(out)
-    print(json.dumps({
-        "saved": str(out),
-        "n": n,
-        "features": cols,
-        "calib": {
-            "brier": rep.brier,
-            "brier_skill_vs_base_%": rep.brier_skill_vs_base,
-            "auc": rep.auc,
-            "ece": rep.ece,
-            "mean_p": rep.mean_predicted,
-            "base_rate": rep.base_rate,
-        },
-    }, indent=2))
-    return 0
-
-
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="breakout", description="Breakout Turbo quant framework")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -245,27 +571,59 @@ def main(argv=None) -> int:
     d.add_argument("--slippage", type=float, default=0.0002)
     d.set_defaults(func=cmd_dry_run)
 
+    be = sub.add_parser("build-events", help="OHLCV → features → triple-barrier events (y=1 iff TP first)")
+    be.add_argument("--ohlcv", required=True)
+    be.add_argument("--out", default="events.parquet")
+    be.add_argument("--horizon", type=int, default=48)
+    be.add_argument("--stride", type=int, default=12)
+    be.add_argument("--stop-mult", type=float, default=1.5)
+    be.add_argument("--rr", type=float, default=2.0)
+    be.add_argument("--bar-hours", type=float, default=1.0)
+    be.add_argument("--side", choices=["auto", "long", "short"], default="auto")
+    be.set_defaults(func=cmd_build_events)
+
+    t = sub.add_parser("train", help="purged walk-forward L2 logistic + Platt; OOS Brier/ECE/AUC")
+    t.add_argument("--events", required=True)
+    t.add_argument("--out", default="quant/breakout/models/meta_logistic.json")
+    t.add_argument("--C", type=float, default=0.05)
+    t.add_argument("--embargo-hours", type=float, default=24.0)
+    t.add_argument("--calib-frac", type=float, default=0.25)
+    t.add_argument("--min-test", type=int, default=5)
+    t.set_defaults(func=cmd_train)
+
+    sc = sub.add_parser("score", help="calibrated p_win + expectancy_r from artifact")
+    sc.add_argument("--model", default="quant/breakout/models/meta_logistic.json")
+    sc.add_argument("--ohlcv", default=None)
+    sc.add_argument("--features-json", default=None)
+    sc.add_argument("--side", choices=["long", "short"], default="long")
+    sc.add_argument("--entry", type=float, default=None)
+    sc.add_argument("--stop", type=float, default=None)
+    sc.add_argument("--target-r", type=float, default=2.0)
+    sc.add_argument("--max-hold-h", type=float, default=120.0)
+    sc.add_argument("--start", type=float, default=10_000)
+    sc.add_argument("--slippage", type=float, default=0.0002)
+    sc.set_defaults(func=cmd_score)
+
     s = sub.add_parser("shadow-decide", help="score one candidate (shadow if skipped)")
     s.add_argument("--symbol", default="BTCUSDT")
     s.add_argument("--side", choices=["long", "short"], required=True)
     s.add_argument("--entry", type=float, required=True)
     s.add_argument("--stop", type=float, required=True)
     s.add_argument("--target-r", type=float, default=2.0)
-    s.add_argument("--p-win", type=float, required=True)
+    s.add_argument("--p-win", type=float, default=None, help="optional; else score from --model + --ohlcv")
+    s.add_argument("--model", default=None)
+    s.add_argument("--ohlcv", default=None)
     s.add_argument("--book", default="swing", choices=["swing", "scalp"])
     s.add_argument("--setup-id", default="")
     s.add_argument("--note", default="")
     s.add_argument("--external", action="store_true")
+    s.add_argument("--research", action="store_true")
+    s.add_argument("--shadow", action="store_true")
+    s.add_argument("--allow-scalp", action="store_true")
     s.add_argument("--start", type=float, default=10_000)
     s.add_argument("--equity", type=float, default=None)
     s.add_argument("--ticket-dir", default=None)
     s.set_defaults(func=cmd_shadow_decide)
-
-    t = sub.add_parser("train", help="fit calibrated L2 logistic meta-model")
-    t.add_argument("--events", required=True)
-    t.add_argument("--out", default="quant/breakout/models/meta_logistic.json")
-    t.add_argument("--C", type=float, default=0.05)
-    t.set_defaults(func=cmd_train)
 
     args = ap.parse_args(argv)
     return int(args.func(args) or 0)

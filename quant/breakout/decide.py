@@ -7,7 +7,14 @@ from typing import Any, Dict, List, Optional
 from .config import BreakoutTurboConfig
 from .costs import CostModel, expectancy_net
 from .model import clip_probability
-from .risk import AccountState, PropRiskEngine, RiskDecision, TradeProposal
+from .risk import (
+    AccountState,
+    PropRiskEngine,
+    RiskDecision,
+    TradeProposal,
+    stop_side_ok,
+    target_side_ok,
+)
 
 
 @dataclass
@@ -19,12 +26,14 @@ class CandidateTrade:
     target: Optional[float] = None
     target_r: float = 2.0
     book: str = "swing"
-    p_win: float = 0.0
+    p_win: Optional[float] = None
     features: Dict[str, float] = field(default_factory=dict)
     setup_id: str = ""
     note: str = ""
     is_external_signal: bool = False
     is_crypto: bool = True
+    max_hold_h: float = 120.0
+    require_p_win: Optional[bool] = None
 
 
 @dataclass
@@ -80,18 +89,73 @@ class DecisionEngine:
         self.shadow_log: List[Dict[str, Any]] = []
 
     def net_expectancy(
-        self, p_win: float, entry: float, stop: float, target_r: float
+        self,
+        p_win: float,
+        entry: float,
+        stop: float,
+        target_r: float,
+        *,
+        hold_hours: float = 120.0,
     ) -> tuple[float, float, float, float]:
-        r_tp, r_sl, cost_r = self.costs.net_r_targets(entry, stop, target_r)
+        r_tp, r_sl, cost_r = self.costs.net_r_targets(
+            entry, stop, target_r, hold_hours=hold_hours
+        )
         ev = expectancy_net(p_win, r_tp, r_sl)
         return ev, r_tp, r_sl, cost_r
 
     def decide(self, state: AccountState, cand: CandidateTrade) -> Decision:
-        p = clip_probability(cand.p_win)
+        # Directional guards (also enforced in PropRiskEngine)
+        if not stop_side_ok(cand.side, cand.entry, cand.stop):
+            d = Decision(
+                take=False,
+                reason=f"stop on wrong side of entry for {cand.side}",
+                p_win=float(cand.p_win or 0.0),
+                expectancy_r=0.0,
+                r_tp_net=0.0,
+                r_sl_net=0.0,
+                cost_r=0.0,
+                shadow=True,
+                candidate=cand,
+            )
+            self.shadow_log.append(d.to_shadow_record())
+            return d
+        if cand.target is not None and not target_side_ok(cand.side, cand.entry, cand.target):
+            d = Decision(
+                take=False,
+                reason=f"target on wrong side of entry for {cand.side}",
+                p_win=float(cand.p_win or 0.0),
+                expectancy_r=0.0,
+                r_tp_net=0.0,
+                r_sl_net=0.0,
+                cost_r=0.0,
+                shadow=True,
+                candidate=cand,
+            )
+            self.shadow_log.append(d.to_shadow_record())
+            return d
+
+        need_p = self.cfg.require_p_win if cand.require_p_win is None else cand.require_p_win
+        if need_p and cand.p_win is None:
+            d = Decision(
+                take=False,
+                reason="calibrated p_win required",
+                p_win=0.0,
+                expectancy_r=0.0,
+                r_tp_net=0.0,
+                r_sl_net=0.0,
+                cost_r=0.0,
+                shadow=True,
+                candidate=cand,
+            )
+            self.shadow_log.append(d.to_shadow_record())
+            return d
+
+        p = clip_probability(float(cand.p_win if cand.p_win is not None else 0.0))
         rr = cand.target_r
         if cand.target is not None and abs(cand.entry - cand.stop) > 0:
             rr = abs(cand.target - cand.entry) / abs(cand.entry - cand.stop)
-        ev, r_tp, r_sl, cost_r = self.net_expectancy(p, cand.entry, cand.stop, rr)
+        hold = cand.max_hold_h
+        ev, r_tp, r_sl, cost_r = self.net_expectancy(p, cand.entry, cand.stop, rr, hold_hours=hold)
 
         if p < self.cfg.min_p_win:
             d = Decision(
@@ -136,6 +200,8 @@ class DecisionEngine:
             is_external_signal=cand.is_external_signal,
             is_crypto=cand.is_crypto,
             note=cand.note,
+            max_hold_h=hold,
+            require_p_win=cand.require_p_win,
         )
         rd = self.risk.evaluate(state, proposal)
         if not rd.allowed:
@@ -143,7 +209,7 @@ class DecisionEngine:
                 take=False,
                 reason=rd.message,
                 p_win=p,
-                expectancy_r=ev,
+                expectancy_r=rd.expectancy_r or ev,
                 r_tp_net=r_tp,
                 r_sl_net=r_sl,
                 cost_r=cost_r,
@@ -158,7 +224,7 @@ class DecisionEngine:
             take=True,
             reason="passed expectancy + risk gates",
             p_win=p,
-            expectancy_r=ev,
+            expectancy_r=rd.expectancy_r or ev,
             r_tp_net=r_tp,
             r_sl_net=r_sl,
             cost_r=cost_r,
