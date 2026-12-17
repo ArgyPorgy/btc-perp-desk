@@ -1,11 +1,12 @@
-"""Live confluence score per market: the 9 indicator checks tested in confluence_test.py, plus live-only context.
+"""Live confluence score per market — FILTER / primary side only, NOT a win probability.
 
-Tested core (each +1 bull / -1 bear): EMA50 vs EMA200 on 1h, 4h, 1d; close vs EMA50 on 1h and 4h; 1d close vs EMA200;
-24h return; 12h taker delta; position in the 48h range. Evidence (confluence_test.py, 2020+): trading AGAINST |S| >= 7
-loses -0.17 to -0.22R per trade on BTC (t -3.4); trading WITH it is ~0R. So the score is a filter first:
-  S <= -7: no longs (unless a tested setup fires, then half size)   S >= +7: no shorts (same exception)
-Live context (not backtestable here, shown for judgment): OI vs price, funding.
-Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT XAUUSDT
+The 9 indicator checks are retained as a primary-side signal (sign of S) and a
+hard veto when |S| >= 7 against the trade. They are NOT nine independent votes
+and must NOT be read as a percentage probability (audit: Rule-23 vote-as-% had
+Brier skill -67% to -78% vs base rate; stated conf 84.6% vs realized 31.8%).
+
+Calibrated p_win comes from breakout_turbo.model.CalibratedMetaModel.
+Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT
 """
 import json
 import sys
@@ -51,18 +52,26 @@ def checks(sym):
 
 def verdict(s):
     if s >= 7:
-        return "STRONG BULL: no shorts"
+        return "STRONG BULL filter: no shorts (primary side = long); p_win from meta-model only"
     if s <= -7:
-        return "STRONG BEAR: no longs"
-    return "mixed: either side needs its own reason (tested setup or catalyst)"
+        return "STRONG BEAR filter: no longs (primary side = short); p_win from meta-model only"
+    return "mixed: either side needs a tested setup + calibrated p_win / positive net EV"
+
+
+def legacy_vote_pct(s):
+    """DEPRECATED mapping — shown struck for audit continuity; never use as p_win."""
+    return 100 * (s + 9) / 18
 
 
 def main(syms):
     for sym in syms:
         rows, px = checks(sym)
         s = sum(1 if ok else -1 for _, ok in rows)
-        print(f"{sym} {px:,.4g}  score {s:+d}/9  long {100 * (s + 9) / 18:.0f}% / short {100 * (9 - s) / 18:.0f}%  -> {verdict(s)}")
+        side = "long" if s > 0 else ("short" if s < 0 else "flat")
+        print(f"{sym} {px:,.4g}  S={s:+d}/9  primary_side={side}  "
+              f"[DEPRECATED vote-as-% long={legacy_vote_pct(s):.0f}% — DO NOT USE AS p_win]  -> {verdict(s)}")
         print("   " + " | ".join(f"{name} {'+' if ok else '-'}" for name, ok in rows))
+        print("   Gate: use breakout_turbo calibrated p_win + E[R_net] > 0.05R after 0.08% RT fee + slip")
 
 
 if __name__ == "__main__":

@@ -1,27 +1,63 @@
-# BTC Perp Desk
+# BTC Perp Desk — Breakout Turbo Framework
 
-A local BTCUSDT-perpetual trading workstation: a live dashboard with a news terminal, a paper-trading desk with an
-auditable journal, and the quant research behind every rule. Paper money only. Nothing here places real orders.
+A local BTCUSDT-perpetual trading workstation upgraded into a **Breakout Prop Turbo 1-Step**
+quant framework: calibrated meta-labeling, hard prop-firm risk invariants, and paper/sim
+parity with Breakout's rules. Paper money by default. Live Breakout execution is a structured
+Terminal ticket / adapter hook (Breakout has no official trading API).
 
 | Folder | What it is | Start |
 |---|---|---|
-| `dashboard/` | Live chart, order flow, footprint, heatmap, options gamma, scorecard, news + economic calendar | double-click `dashboard/start.command` → http://127.0.0.1:8787 |
-| `quant/` | Paper desk (`paper_desk.py`), journal (`paper/journal.md`), backtests, research log | `python3 quant/paper_desk.py` |
-| `orb/` | Earlier strategy backtests (ORB, averaging down, SMC) | `python3 orb/run_all.py` |
-| `launcher/` | Tweet → pump.fun token deployer with hard guardrails (dry-run by default) | see `launcher/README.md` |
-| root `*.py` | Stake Mines / Crash provably-fair verifiers and simulations | `python3 verifier.py` |
+| `quant/breakout_turbo/` | **Breakout Turbo core**: rules, risk engine, features, labels, purged CV, calibrated meta-model, gate, execution | `python -m breakout_turbo rules --balance 10000` |
+| `quant/` | Paper desk (`paper_desk.py`), journal, backtests, research log | `python3 quant/paper_desk.py` |
+| `quant/tests/` | Pytest suite (lookahead, purged CV, risk invariants, calibration, e2e) | `pytest quant/tests -q` |
+| `dashboard/` | Live chart, order flow, news | `dashboard/start.command` → http://127.0.0.1:8787 |
+| `orb/`, `launcher/`, root `*.py` | Legacy / unrelated tools (ORB, pump.fun, Stake verifiers) | see their READMEs |
 
-## Data sources and keys
-The dashboard and the desk need **no API keys**: Binance USDⓈ-M futures (BTC, ETH, HYPE), Nasdaq candles for HOOD from Yahoo Finance and Deribit public market data, plus public RSS
-feeds and the ForexFactory calendar for news. The launcher is the only part that uses keys; they go in `launcher/.env`
-(template: `launcher/.env.example`), which git ignores.
+## Breakout Turbo hard rules (encoded)
 
-Where `fapi.binance.com` is geo-blocked (HTTP 451, e.g. the cloud box the scheduled runs use), `quant/fapi.py`
-serves the same endpoints locally from Binance's public archive (data.binance.vision, complete days) plus OKX's USDT
-perp (today, live price, funding, open interest). The tools switch to it automatically; on a normal machine nothing changes.
+- Pass at **+9%** of starting balance → halt new risk
+- **Static** max drawdown **3%** from start (floor never trails up)
+- **Daily** loss **3%** from equity at **00:30 UTC** (Breakout reset)
+- Fees **0.04%/side** (0.08% RT) + **0.033%** daily swap + slippage buffer
+- Leverage caps: BTC 10x, majors 5x, mid/HYPE 3x, small 2x — size from stop risk
+- Fractional risk **0.75%–1.0%** of start; scalps quarantined; no social-signal copy
 
-Large caches (candles, crash history, news) aren't in the repo; the scripts rebuild them on first run.
+## Quick commands
 
-## Automation
-A Claude scheduled task (`BTC desk 4h run`) runs the desk 5 minutes after every 4h close: it reads the chart and news, manages the
-paper book, and writes `quant/paper/journal.md`. `.claude/settings.json` holds the narrow permissions it needs.
+```bash
+# Show Turbo rules for a $25k account
+cd quant && python -m breakout_turbo rules --balance 25000
+
+# Dry-run a candidate (risk + EV gate, no fill)
+python -m breakout_turbo dry-run --side short --entry 95000 --stop 96500 \
+  --target-r 2 --p-win 0.44 --balance 10000
+
+# Emit a Breakout Terminal trade ticket if the gate passes
+python -m breakout_turbo ticket --side short --entry 95000 --stop 96500 \
+  --p-win 0.44 --outbox ./breakout_turbo/tickets
+
+# Train calibrated meta-model on a prepared events table (purged walk-forward)
+python -m breakout_turbo train --events path/to/events.parquet \
+  --out breakout_turbo/artifacts/meta_model.json
+
+# Paper desk (uses PropFirmRiskEngine; FULL_PORT off; scalps quarantined)
+python3 paper_desk.py
+python3 paper_desk.py add --id T1 --side short --trigger market --stop 96500 \
+  --target-r 2 --p-win 0.44 --note "meta-gated"
+
+# Tests
+pytest tests -q
+```
+
+## Data sources
+Binance USDⓈ-M futures via `fapi.py` (public archive + OKX fallback where geo-blocked).
+No API keys required for the desk. Breakout login credentials are **not** stored here —
+connect a challenge account only after paper/shadow verification.
+
+## Connecting a Breakout Turbo account (operational caveats)
+
+1. Run the pytest suite and a multi-week shadow/paper period first.
+2. Confirm Breakout's current terms (automation allowed; no official API; no copying
+   third-party ideas; get written confirmation before any UI automation).
+3. Use `breakout_turbo ticket` (or an approved adapter) — do not scrape the Terminal.
+4. Keep risk engine invariants outside the model; never override floors manually.

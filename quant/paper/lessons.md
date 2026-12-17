@@ -5,13 +5,39 @@ be repeated), losses and misses with what went wrong (so it isn't). when it chan
 the rule goes into **Current rules** too. Skipped or cancelled plan trades are also logged as shadow trades in
 `paper_desk.py shadow`, so the report shows what my overrides cost (+R) or saved (−R).
 
+## ACTIVE: Breakout Prop Turbo 1-Step framework (2026-12-17)
+
+This desk targets **Breakout Prop (`breakoutprop.com`) Turbo 1-Step ONLY**. Legacy Propr / full-port / Rule-23
+vote-as-% instructions below are retained as history but are **not active**.
+
+### Hard Breakout Turbo invariants (enforced in `breakout_turbo` + `paper_desk.py`)
+- **Pass:** +9% of starting balance → halt new risk.
+- **Static floor:** 3% under start, **never trails up** with profits.
+- **Daily loss:** 3% of equity at **00:30 UTC** reset (not 00:00). Evaluated on equity (realized + unrealized).
+- **Costs:** 0.04%/side fee (0.08% RT), 0.033% daily swap at 00:00 UTC, configurable slippage buffer — in every
+  sizing, R:R, and net-expectancy calc.
+- **Leverage caps (platform-fixed):** BTC 10x, ETH/SOL/XRP/majors 5x, HYPE/mid 3x, small-caps 2x. Size from stop
+  distance and dollar risk; never from leverage.
+- **Compliance:** no third-party / social-media signal copying; no off-the-shelf pass strategies. Execution is
+  paper/sim + structured Breakout Terminal ticket (`breakout_turbo.execution`).
+
+### Active decision & sizing rules (replace 23/24)
+- **A42. Fractional risk only.** Risk 0.75%–1.0% of **starting** balance per trade (throttle near floors; soft day
+  stop ~−2.25%; never full-port). Cap any single stop_loss+fees+slip at 50% of remaining binding room.
+- **A43. Calibrated p_win gate.** Primary side from tested setups / confluence sign(S); take only if calibrated
+  meta-model `p_win` yields `E[R_net] = p*R_tp_net − (1−p)*R_sl_net > 0.05R` after Breakout costs. Never use
+  vote-as-%, VLM chart guesses, or LLM self-reported confidence as probabilities.
+- **A44. Scalps quarantined.** Discretionary scalp book disabled by default (live audit: 17% WR, −0.42R avg).
+- **A45. One crypto directional unit.** Correlated crypto positions count as one risk unit.
+- **A46. Shadow everything refused.** Gate skips log `p_win`, features, and counterfactual fields to `shadow.jsonl`.
+
 ## Current rules (newest last)
-1. **Account first.** Propr Turbo 1-Step: +9% to pass ($10,900). Fail below $9,700 (static 3%) or 3% under the 00:00 UTC
-   balance (daily). `paper_desk.py` enforces both and caps open + pending risk at half the room. Never widen a stop.
-2. **Both directions, both styles.** Swings (tested setups) and scalps (chart reads), long or short. A long-only desk
-   was a bias, not a view (2026-10-28).
+1. **Account first.** Breakout Turbo 1-Step: +9% to pass. Fail below static 3% of start or 3% under the **00:30 UTC**
+   balance (daily). `PropFirmRiskEngine` enforces both, fractional risk, and the circuit breaker. Never widen a stop.
+2. **Both directions; swings only by default.** Swings (tested setups + meta-label). Scalps quarantined (A44).
 3. **A backtest is one input, not a veto.** Weigh it with structure, trend, flow (taker delta, OI, funding), gamma,
    news and the chart itself. When a backtest is strongly negative, name the specific reason this case differs.
+   Do **not** re-fit a 90-day pre-trade backtest as a probability (audit: worst model tested).
 4. **Test before placing, where the pattern has history.** If it has none, label the trade untested.
 5. **A two-sided plan stays two-sided** unless the chart (not a backtest alone) invalidates a side.
 6. **Late triggers count.** If a planned trigger fired between runs and price is still within 0.25R of the planned
@@ -19,11 +45,11 @@ the rule goes into **Current rules** too. Skipped or cancelled plan trades are a
 7. **Score every override.** Each cancelled or skipped plan trade becomes a shadow trade.
 8. **Look at the actual chart** (screenshot) before placing, not only the numbers: the numbers missed that HYPE had
    already reached X1's target before its entry could fill.
-9. **Size from the stop, not from leverage.** Risk $ / stop distance = size; the 1x leverage setting is margin only.
-10. **Zoom out for swings.** Swings are read on 1D and 4H first (1D decides), scalps on 1m-1h. The S/R flip retest works
+9. **Size from the stop, not from leverage.** Risk $ / stop distance = size; Breakout leverage caps only bound max notional.
+10. **Zoom out for swings.** Swings are read on 1D and 4H first (1D decides). The S/R flip retest works
     on the daily chart (BTC +0.32R n=46, ETH +0.25R n=45) and is ~0R on the 4h: the timeframe is part of the setup.
-11. **Outside ideas are welcome, then tested.** A trader's setup (e.g. @MuroCrypto's HYPE daily flip) gets coded and
-    backtested; if it holds, it joins the scanner.
+11. **DISABLED on Breakout (compliance).** Do **not** copy third-party / social-media trade ideas (e.g. CT calls).
+    Only the desk's own tested primary rules + calibrated meta-model may generate risk. (Historical text kept below.)
 12. **A limit order is a decision made at one moment.** Scalp limits expire after 2h by default, and every run re-checks
     a pending limit against the current picture (leader, flow, structure); if the reason it was placed is gone, cancel.
 13. **Check the leader.** ETH/HYPE/alt longs need BTC holding its structure (key level, 1h EMA200, gamma pin). If BTC
@@ -61,25 +87,12 @@ the rule goes into **Current rules** too. Skipped or cancelled plan trades are a
     the desk bar (n ≥ 15, both halves ≥ 0, t ≥ 1.5): scalp risk 0.2%, and a scalp needs a catalyst (news repricing:
     X13 and X15, both winners) or HTF location (4h/1d zone, stop beyond it); a bare 15m/1h range edge is not enough.
     The 4h/1d tested setups stay the main engine.
-23. **Decide with one number: indicators first, then evidence, then lessons.** (User, 2026-10-31.) For each side:
-    - base = `confluence.py` % for that side (9 tested indicator checks; long % = (S+9)/18).
-    - +15 a tested setup with t >= 1.5 fires that way (D1F, B20); +5 a marginal one (S10/S20, ~0R in the
-      2026-10-31 rebuild).
-    - +10 a catalyst the tape confirms (price and flow move with the headline).
-    - −15 for each lesson violated: stop on obvious liquidity or inside the zone (16/20/21), R < 1.5, correlated
-      with an open position (14), counter-trend in a live exchange crisis (19), a scalp with neither a catalyst nor
-      4h/1d location (22), a target that runs into a 4h/1d zone or gamma wall (15).
-    Trade only at >= 60%, and record it with `--conf`. Hard veto: never trade against |S| >= 7 (tested −0.17 to
-    −0.22R per trade, t −3.4). The weights are judgment, not tested: review the `--conf` values against results
-    after 20 decisions and re-weight.
-    Scope: the score decides entries and pending orders. An OPEN position exits on its plan (stop, target, time, or
-    a rule-13 thesis break), not because the score moved: SW2 was cut at +0.56R on a re-score and was +1.0R a day later.
-24. **FULL PORT (user, 2026-11-17, replaces the sizing below): every trade uses the whole account, notional = equity x 1x, one position at a time, managed by its stop and target. The half-room risk cap is OFF: a stop-out may fail the account, and then `paper_desk.py new-account` archives it and a fresh $10,000 account starts.** Rule 23 still decides every entry (>= 60%, |S| >= 7 veto), stops still go 1 ATR(15m) beyond the outermost level (21/26), targets >= 1.5R, no entries in the 2h before top-impact US data. Leverage stays 1x (the user left more to the desk; 1x keeps one bad fill from being two). Old text, kept for the record: **Size: $10,000 notional per trade (user, 2026-11-01), 1x the account, no extra leverage.** The stop distance
-    now sets the dollar risk: a 0.5% stop risks ~$50, a 1% stop ~$100, a 1.5% stop ~$150. `paper_desk.py` refuses
-    (or skips at fill) any order whose risk plus open risk exceeds half the room above the floor (~$150 today), so a
-    wide-stop setup either finds a tighter real invalidation or is skipped; never tighten a stop just to fit (rule 21).
-    Two full stop-outs can use a whole day's room (~$300): at most two positions open at once while room < $400.
-    `--risk-pct` still sizes by % risk when a setup's stop is too wide for $10k.
+23. **RETIRED (audit 2026-12).** Vote-as-% / `--conf` is not a calibrated probability (stated 84.6% vs realized
+    31.8%; OOS Brier 67–78% worse than base rate). Replaced by **A43** (`--p-win` from `breakout_turbo` meta-model
+    + net EV gate). Hard veto against |S| >= 7 remains as a primary-side filter only. Historical rule text archived
+    in git history / research_log.
+24. **RETIRED (audit 2026-12).** Full-port 1x sizing ended all finished accounts. Replaced by **A42** fractional
+    risk (0.75%–1.0% of start). `FULL_PORT = False` permanently in `paper_desk.py`.
 25. **Cooldown: two consecutive stop-outs in the same market and direction = no new trade that way for 24h.**
     (X32 + X33, HYPE longs at +7/9, 2026-11-01/02.) A repeating loss in one market says the read is wrong there,
     whatever the score says. HYPE longs were off until 2026-11-03 04:55 UTC; X33 + X42 make it
@@ -107,7 +120,7 @@ the rule goes into **Current rules** too. Skipped or cancelled plan trades are a
 40. *(Proposed, not adopted)* Move the stop to breakeven once a full-port trade reaches +1R (SW59 reached +0.96R and finished -1.04R). Tightening is allowed by rule 28; adopt only after checking the closed trades for how many +1R trades went on to TP1 versus back to breakeven.
 41. **Don't cancel a resting limit just because its score slips** (after SH67, 2026-12-04): a limit order placed at >=60 stays until its expiry or a void rule (rule 36) unless the level it leans on breaks (a close through it) or new news changes the case. When price runs away from the level, the indicator score drifts with it; that is the order doing its job of waiting, not a reason to pull it. Re-score at the fill: if price comes back to the level, the plan's score is the one that counts. SW67 (gold 3,733) was pulled at 01:11 when the score fell 67 -> 56 with gold at 3,756; gold came back, filled and hit TP 3,744.6 (+1.51R shadow; ~+$5 net with the rule-29 half-close + breakeven runner, since gold then dumped to 3,700).
 
-## Accounts (Propr Turbo 1-Step: +9% = $10,900; static floor $9,700; daily floor 97% of the 00:00 balance; the higher floor binds)
+## Accounts (Breakout Turbo 1-Step going forward: +9% pass; static floor start−3%; daily floor 97% of **00:30 UTC** equity; higher floor binds. Accounts 1–4 below were papered under the old Propr/full-port regime.)
 | # | Opened | Closed | Result | Why it ended | What to carry forward |
 |---|---|---|---|---|---|
 | 1 | 2026-10 | 2026-11-21 14:2x UTC | **BLOWN** (retired on the user's call) at $9,856.28 (-1.44%; peak $10,129.27 = +1.29% on 2026-11-20) | Full port (rule 24) from 2026-11-17: X46 -0.89R, X47 +1.45R, SW42 -1.11R, SW43 +1.44R, SW45 -1.04R. SW45 (a rule-27 retest short into the 55,100 capitulation low, funding negative) left $30.89 to the daily floor; no valid stop fit, so the account was done. | Full port leaves room for about one ~2.5% stop: every trade has to be an A setup. Context beats mechanics - no shorts into a capitulation sweep with negative funding (proposed rule 30). Take TP1 + trail (rule 29). |
