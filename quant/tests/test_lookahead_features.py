@@ -89,7 +89,7 @@ def test_future_bar_and_funding_mutation_does_not_change_past_features():
     last_past_close = t[cut - 1] + MS_HOUR
     fr2 = fr.copy()
     fr2[ft > last_past_close] = 0.05
-    X1 = build_features_from_ohlcv(t, o, h, l2, c2, v, tbv, funding_t=ft, funding_rate=fr2)
+    X1 = build_features_from_ohlcv(t, o, h2, l2, c2, v, tbv, funding_t=ft, funding_rate=fr2)
     feature_cols = [c for c in X0.columns if c not in {"O", "H", "L", "C", "V", "t", "close_t"}]
     past0 = X0.iloc[:cut][feature_cols]
     past1 = X1.iloc[:cut][feature_cols]

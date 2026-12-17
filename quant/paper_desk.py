@@ -255,27 +255,60 @@ def persist_daily_reset(s, prices, now_ms=None, events=None):
     return s
 
 
-def charge_daily_swap(s, now_ms=None, events=None):
-    """Accrue 0.033% daily swap on open notional at each 00:00 UTC rollover."""
-    now_ms = now_ms if now_ms is not None else _now_ms()
-    from breakout.risk import midnight_utc_ms
+def _utc_midnights_in_open_interval(lo_ms, now_ms):
+    """Return 00:00 UTC timestamps strictly in (lo_ms, now_ms]."""
+    if now_ms is None or lo_ms is None or now_ms <= lo_ms:
+        return []
+    dt = datetime.fromtimestamp(lo_ms / 1000.0, tz=timezone.utc)
+    mid = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    if int(mid.timestamp() * 1000) <= lo_ms:
+        mid = mid + timedelta(days=1)
+    out = []
+    while True:
+        ms = int(mid.timestamp() * 1000)
+        if ms > now_ms:
+            break
+        out.append(ms)
+        mid = mid + timedelta(days=1)
+    return out
 
-    mid = midnight_utc_ms(now_ms)
-    last = s.get("last_swap_ms")
-    if last is not None and last >= mid:
-        return s
-    # Charge one night for each open position (Breakout 00:00 UTC swap)
+
+def charge_daily_swap(s, now_ms=None, events=None):
+    """Accrue 0.033% daily swap per open position for each 00:00 UTC midnight crossed.
+
+    Counts midnights strictly in (max(opened_ms, last_swap_ms), now_ms] so a position
+    opened after today's 00:00 is not charged until the next rollover, and multi-day
+    gaps charge the exact number of nights missed.
+    """
+    now_ms = now_ms if now_ms is not None else _now_ms()
     charged = 0.0
+    nights_total = 0
     for p in s["positions"]:
+        opened = int(p.get("opened_ms") or 0)
+        last = int(p.get("last_swap_ms") or 0)
+        lo = max(opened, last)
+        mids = _utc_midnights_in_open_interval(lo, now_ms)
+        if not mids:
+            continue
         notional = abs(p["entry"] * p["qty"])
-        fee = notional * DAILY_SWAP_PCT
+        night_fee = notional * DAILY_SWAP_PCT
+        fee = night_fee * len(mids)
         charged += fee
-        p.setdefault("swaps", []).append({"at_ms": mid, "usd": fee})
+        nights_total += len(mids)
+        swaps = p.setdefault("swaps", [])
+        for mid in mids:
+            swaps.append({"at_ms": mid, "usd": night_fee})
+        p["last_swap_ms"] = mids[-1]
     if charged:
         s["equity"] -= charged
         if events is not None:
-            events.append(f"SWAP 00:00 UTC: −${charged:,.2f} on {len(s['positions'])} open (0.033%/day)")
-    s["last_swap_ms"] = mid
+            events.append(
+                f"SWAP 00:00 UTC: −${charged:,.2f} ({nights_total} night(s) on "
+                f"{sum(1 for p in s['positions'] if p.get('swaps'))} pos, 0.033%/day)"
+            )
+    from breakout.risk import midnight_utc_ms
+
+    s["last_swap_ms"] = midnight_utc_ms(now_ms)
     return s
 
 
@@ -321,7 +354,20 @@ def klines(interval, start_ms, symbol="BTCUSDT"):
     out, now = [], time.time() * 1000
     while True:
         k = get(f"{REST}/fapi/v1/klines?symbol={symbol}&interval={interval}&limit=1500&startTime={int(start_ms)}")
-        out += [{"t": x[0], "T": x[6], "o": float(x[1]), "h": float(x[2]), "l": float(x[3]), "c": float(x[4])} for x in k]
+        # Binance kline: [open_time, o, h, l, c, volume, close_time, ..., taker_buy_base (idx 9)]
+        out += [
+            {
+                "t": x[0],
+                "T": x[6],
+                "o": float(x[1]),
+                "h": float(x[2]),
+                "l": float(x[3]),
+                "c": float(x[4]),
+                "v": float(x[5]),
+                "tbv": float(x[9]) if len(x) > 9 else float(x[5]) * 0.5,
+            }
+            for x in k
+        ]
         if len(k) < 1500:
             break
         start_ms = k[-1][0] + 1
@@ -352,22 +398,23 @@ def price_now(symbol="BTCUSDT"):
     return float(get(f"{REST}/fapi/v1/ticker/price?symbol={symbol}")["price"])
 
 
-def try_score_live(symbol: str, side: str, entry: float):
+def try_score_live(symbol: str, side: str, entry: float = None):
     """Score calibrated p_win from BREAKOUT_META_MODEL artifact + recent 1h features.
 
-    Returns dict with p_win / expectancy_r / features, or None if artifact/data unavailable.
-    Used by paper_desk add and shadow-decide when --p-win is omitted.
+    Returns dict with p_win + features, or None if artifact/data unavailable.
+    Does NOT invent a fake expectancy_r (PropRiskEngine recomputes EV from the real
+    stop/target; a hardcoded 1.5%/2R EV would incorrectly min()-cap wider stops).
+
+    Funding NaNs are filled with 0.0 (matching cli score); any other NaN → None.
     """
     if not META_MODEL_PATH.exists():
         return None
     try:
-        from breakout.costs import CostModel, expectancy_net
-        from breakout.features import META_FEATURES, build_features_from_ohlcv, side_align
+        from breakout.features import build_features_from_ohlcv, side_align
         from breakout.model import CalibratedMetaModel, MetaModelArtifact
 
         art = MetaModelArtifact.load(META_MODEL_PATH)
         model = CalibratedMetaModel.from_artifact(art)
-        # Need enough 1h history for feature warmup (~720h ideal; 200 min for smoke)
         start_ms = int(time.time() * 1000) - 800 * 3600_000
         bars = klines("1h", start_ms, symbol)
         if len(bars) < 60:
@@ -377,28 +424,25 @@ def try_score_live(symbol: str, side: str, entry: float):
         h = np.array([b["h"] for b in bars], dtype=float)
         l = np.array([b["l"] for b in bars], dtype=float)
         c = np.array([b["c"] for b in bars], dtype=float)
-        # volume not in closed-candle dict used by paper_desk klines — pad neutrally
-        v = np.ones(len(bars), dtype=float)
-        tbv = v * 0.5
-        X = build_features_from_ohlcv(t, o, h, l, c, v, tbv)
+        v = np.array([b.get("v", 1.0) for b in bars], dtype=float)
+        tbv = np.array([b.get("tbv", b.get("v", 1.0) * 0.5) for b in bars], dtype=float)
+        # funding_t/rate omitted → all-NaN funding; filled below (do not drop the row)
+        X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=None, funding_rate=None)
         side_i = 1 if side == "long" else -1
         Xs = side_align(X, np.full(len(X), side_i))
-        cols = [f for f in art.feature_names if f in Xs.columns]
-        if len(cols) != len(art.feature_names):
-            missing = set(art.feature_names) - set(cols)
+        cols = list(art.feature_names)
+        missing = [f for f in cols if f not in Xs.columns]
+        if missing:
             raise ValueError(f"score missing feature columns: {sorted(missing)}")
-        row = Xs.iloc[[-1]][cols].replace([np.inf, -np.inf], np.nan)
+        row = Xs.iloc[[-1]][cols].replace([np.inf, -np.inf], np.nan).copy()
+        for col in cols:
+            if "funding" in col:
+                row[col] = row[col].fillna(0.0)
         if row.isna().any().any():
-            return None
+            return None  # non-funding NaN (warmup / gap)
         p = float(model.predict_proba(row.values)[0])
-        # Default 1.5% stop / 2R for advisory expectancy (caller may recompute)
-        stop = entry * (0.985 if side == "long" else 1.015)
-        costs = CostModel.from_config(_DEFAULT_CFG)
-        r_tp, r_sl, _ = costs.net_r_targets(entry, stop, rr=2.0, hold_hours=120)
-        ev = expectancy_net(p, r_tp, r_sl)
         return {
             "p_win": p,
-            "expectancy_r": ev,
             "features": {k: float(row.iloc[0][k]) for k in cols},
             "model_path": str(META_MODEL_PATH),
         }
@@ -516,13 +560,17 @@ def open_position(s, o, entry, at_ms, events, prices=None):
 def close_position(s, p, exit_px, at_ms, reason, events):
     side = 1 if p["side"] == "long" else -1
     pnl = (exit_px - p["entry"]) * side * p["qty"] - FEE * (p["entry"] + exit_px) * p["qty"]
-    s["equity"] += pnl
-    total = pnl + sum(x["pnl"] for x in p.get("partials", []))  # partials were added to equity when taken
+    s["equity"] += pnl  # price+fee only; swaps already deducted by charge_daily_swap
+    swap_paid = sum(x["usd"] for x in p.get("swaps", []))
+    # closed pnl must match equity delta (partials already in equity; swaps already deducted)
+    total = pnl + sum(x["pnl"] for x in p.get("partials", [])) - swap_paid
     risk_usd = abs(p["entry"] - p.get("orig_stop", p["stop"])) * p.get("orig_qty", p["qty"])
     s["positions"].remove(p)
-    s["closed"].append({**p, "exit": exit_px, "closed_ms": at_ms, "reason": reason, "pnl": total, "R": total / risk_usd})
-    part = f" (runner ${pnl:+,.2f} + partials ${total - pnl:+,.2f})" if p.get("partials") else ""
-    events.append(f"CLOSED {p.get('book', 'swing')} {p['side'].upper()} {p['id']} {sym(p)} @ {px(exit_px)} ({reason}) | PnL ${total:+,.2f}{part} = "
+    s["closed"].append({**p, "exit": exit_px, "closed_ms": at_ms, "reason": reason, "pnl": total,
+                        "swap_usd": swap_paid, "R": total / risk_usd if risk_usd else 0.0})
+    part = f" (runner ${pnl:+,.2f} + partials ${total + swap_paid - pnl:+,.2f})" if p.get("partials") else ""
+    swap_note = f" −swap ${swap_paid:,.2f}" if swap_paid else ""
+    events.append(f"CLOSED {p.get('book', 'swing')} {p['side'].upper()} {p['id']} {sym(p)} @ {px(exit_px)} ({reason}) | PnL ${total:+,.2f}{part}{swap_note} = "
                   f"{total / risk_usd:+.2f}R | equity ${s['equity']:,.2f} | {iso(at_ms)}")
 
 
@@ -826,8 +874,7 @@ def main():
             print("WARNING: --notional is deprecated under Breakout Turbo fractional risk; ignored")
         if args.conf is not None and args.p_win is None:
             print("WARNING: --conf (Rule-23 vote%) is retired; use calibrated --p-win / meta-model score")
-        if args.allow_scalp:
-            s["scalp_book_enabled"] = True
+        # --allow-scalp is scoped to this command/order only — do NOT persist into state.json
         if args.book == "scalp" and not (args.allow_scalp or s.get("scalp_book_enabled") or SCALP_BOOK_ENABLED):
             sys.exit("refused: scalp book is quarantined on Breakout Turbo (audit: -0.42R avg). "
                      "Use swing + calibrated p_win, or pass --allow-scalp for research-only overrides")
@@ -841,18 +888,21 @@ def main():
         st = account_state_from_desk(s, prices=prices, allow_scalp=allow_scalp)
         if st.account_failed:
             s["account_failed"] = True
+            save(s)
             sys.exit("refused: equity is at or below the Breakout Turbo floor (account failed: run new-account)")
         if st.challenge_passed:
             s["challenge_passed"] = True
+            save(s)
             sys.exit("refused: +9% profit target hit — halt new risk (challenge passed)")
         risk_pct = args.risk_pct or (SCALP_RISK if args.book == "scalp" else (s.get("risk_pct") or DEFAULT_RISK_PCT))
         p_win = args.p_win
+        # Caller --expectancy-r is advisory only; never pass a scorer-invented EV that min()-caps real stops
         expectancy_r = args.expectancy_r
         # Auto-score from trained artifact when --p-win omitted (live/paper default)
         if p_win is None and not args.research:
             scored = try_score_live(args.symbol, args.side, prices[args.symbol])
             if scored is not None:
-                p_win, expectancy_r = scored["p_win"], scored.get("expectancy_r", expectancy_r)
+                p_win = scored["p_win"]
                 events.append(f"SCORE {args.symbol}: p_win={p_win:.3f} from {META_MODEL_PATH.name}")
             else:
                 sys.exit("refused: calibrated p_win required — pass --p-win or train/score a meta-model "
@@ -872,7 +922,7 @@ def main():
                     book=args.book,
                     risk_pct=risk_pct,
                     p_win=p_win,
-                    expectancy_r=expectancy_r,
+                    expectancy_r=expectancy_r,  # explicit --expectancy-r only; never from try_score_live
                     is_external_signal=False,
                     is_crypto=args.symbol != "XAUUSDT",
                     max_hold_h=float(args.max_hold_h or (24 if args.book == "scalp" else 120)),

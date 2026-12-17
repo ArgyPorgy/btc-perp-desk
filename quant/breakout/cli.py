@@ -335,13 +335,15 @@ def cmd_train(args) -> int:
         train_idx = np.arange(0, cut_cal)
         calib_idx = np.arange(cut_cal, cut_te)
         test_idx = np.arange(cut_te, n)
-        # Purge: drop train/calib whose label ends after first test start - embargo
         te_start = start_ms[test_idx].min() if len(test_idx) else start_ms[-1]
         embargo_ms = int(embargo_h * 3_600_000)
-        keep_tr = end_ms[train_idx] < te_start - embargo_ms
-        keep_ca = end_ms[calib_idx] < te_start - embargo_ms
-        train_idx = train_idx[keep_tr]
-        calib_idx = calib_idx[keep_ca]
+        # Purge train/calib whose labels overlap the test embargo window
+        train_idx = train_idx[end_ms[train_idx] < te_start - embargo_ms]
+        calib_idx = calib_idx[end_ms[calib_idx] < te_start - embargo_ms]
+        # Also purge train labels overlapping calib_start - embargo
+        if len(calib_idx):
+            calib_start = int(start_ms[calib_idx].min())
+            train_idx = train_idx[end_ms[train_idx] < calib_start - embargo_ms]
         from .cv import WalkForwardFold
 
         folds = [
@@ -383,17 +385,21 @@ def cmd_train(args) -> int:
     # Brier / ECE / AUC strictly on out-of-fold test blocks (never calib)
     rep = score_probabilities(y_oos, p_oos)
 
-    # Refit final artifact on all purged pre-holdout data (train+calib of last fold + earlier)
-    # For deploy: fit on everything except we still report OOS metrics above
+    # Refit final artifact: train purged vs calib_start - embargo; Platt on holdout calib
     final = CalibratedMetaModel(C=float(args.C), calibration="platt", feature_names=META_FEATURES)
-    # Use last fold's train+calib for Platt, rest expanding — or full data with last 25% calib purged
     n = len(E)
     cut = int(n * 0.75)
-    # Purge: calib/train must end before a synthetic "deploy" cut
-    final.fit(X_all[:cut], y_all[:cut], X_all[cut:], y_all[cut:])
-    # Prefer last WF model if it has more train_n
-    art = (last_model if last_model.train_n >= final.train_n else final).to_artifact()
-    # Actually ship the final refit for production scoring, keep OOS metrics from WF
+    embargo_ms = int(embargo_h * 3_600_000)
+    if cut < n:
+        calib_start = int(start_ms[cut])
+        fit_idx = np.arange(0, cut)
+        fit_idx = fit_idx[end_ms[fit_idx] < calib_start - embargo_ms]
+        calib_idx = np.arange(cut, n)
+        if len(fit_idx) < 30:
+            fit_idx = np.arange(0, max(30, cut // 2))
+        final.fit(X_all[fit_idx], y_all[fit_idx], X_all[calib_idx], y_all[calib_idx])
+    else:
+        final.fit(X_all, y_all)
     art = final.to_artifact()
     art.notes = (
         f"purged WF OOS brier={rep.brier:.4f} auc={rep.auc:.4f} ece={rep.ece:.4f}; "
@@ -517,10 +523,15 @@ def cmd_shadow_decide(args) -> int:
             X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
             side_i = 1 if args.side == "long" else -1
             Xs = side_align(X, np.full(len(X), side_i))
+            # Fill ONLY funding NaNs; fail loudly on any other NaN/inf (match cmd_score)
             for col in art.feature_names:
                 if "funding" in col and col in Xs.columns:
                     Xs[col] = Xs[col].fillna(0.0)
-            row = Xs.iloc[[-1]][art.feature_names].fillna(0.0)
+            row = Xs.iloc[[-1]][art.feature_names].replace([np.inf, -np.inf], np.nan)
+            if row.isna().any().any():
+                bad = [c for c in art.feature_names if row[c].isna().any()]
+                print(f"ERROR: latest bar has NaN/inf in non-funding features: {bad}", file=sys.stderr)
+                return 1
             p_win = float(model.predict_proba(row.values)[0])
         elif args.research or args.shadow:
             p_win = 0.45  # explicit research/shadow fallback only
@@ -550,12 +561,16 @@ def cmd_shadow_decide(args) -> int:
         "qty": d.risk.qty if d.risk else 0,
         "notional": d.risk.notional if d.risk else 0,
     }, indent=2))
-    if d.take and args.ticket_dir:
+    # Never emit a live/paper ticket under --shadow / --research (even with --ticket-dir)
+    if d.take and args.ticket_dir and not (args.shadow or args.research):
         from .execution import decision_to_ticket
 
         TicketFileAdapter(Path(args.ticket_dir)).submit(
             decision_to_ticket(d, mode=ExecMode.TICKET)
         )
+    elif d.take and args.ticket_dir and (args.shadow or args.research):
+        print("WARNING: --ticket-dir ignored under --shadow/--research (no execution ticket written)",
+              file=sys.stderr)
     return 0
 
 
