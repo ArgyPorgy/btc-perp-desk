@@ -1,10 +1,14 @@
 """Live confluence score per market: the 9 indicator checks tested in confluence_test.py, plus live-only context.
 
+IMPORTANT (Breakout Turbo upgrade): do NOT read the long/short %% printed below as a win probability.
+Audit: Rule-23 vote-as-%% averaged 84.6%% stated vs 31.8%% realized. Trading decisions must use the calibrated
+meta-model p_win from quant/breakout (L2 logistic + Platt) and E[R_net] after Breakout 0.08%% RT fees + slippage.
+This module remains a directional filter / feature source only (|S| veto still informative vs trading against trend).
+
 Tested core (each +1 bull / -1 bear): EMA50 vs EMA200 on 1h, 4h, 1d; close vs EMA50 on 1h and 4h; 1d close vs EMA200;
 24h return; 12h taker delta; position in the 48h range. Evidence (confluence_test.py, 2020+): trading AGAINST |S| >= 7
-loses -0.17 to -0.22R per trade on BTC (t -3.4); trading WITH it is ~0R. So the score is a filter first:
-  S <= -7: no longs (unless a tested setup fires, then half size)   S >= +7: no shorts (same exception)
-Live context (not backtestable here, shown for judgment): OI vs price, funding.
+loses -0.17 to -0.22R per trade on BTC (t -3.4); trading WITH it is ~0R.
+Live context (not backtestable here): OI vs price, funding.
 Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT XAUUSDT
 """
 import json
@@ -61,7 +65,9 @@ def main(syms):
     for sym in syms:
         rows, px = checks(sym)
         s = sum(1 if ok else -1 for _, ok in rows)
-        print(f"{sym} {px:,.4g}  score {s:+d}/9  long {100 * (s + 9) / 18:.0f}% / short {100 * (9 - s) / 18:.0f}%  -> {verdict(s)}")
+        # Vote%% shown for continuity only — NOT a calibrated probability (use breakout meta-model).
+        print(f"{sym} {px:,.4g}  score {s:+d}/9  vote-map long {100 * (s + 9) / 18:.0f}% / short {100 * (9 - s) / 18:.0f}% "
+              f"(NOT p_win)  -> {verdict(s)}")
         print("   " + " | ".join(f"{name} {'+' if ok else '-'}" for name, ok in rows))
 
 
