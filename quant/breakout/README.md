@@ -11,9 +11,10 @@ Hard, mistake-resistant stack for **Breakout Prop Turbo 1-Step** accounts only.
 | `risk.py` | `PropRiskEngine` — pre-trade assertions (room, circuit breaker, correlation, pass halt) |
 | `data.py` | Time-covered windows, gap block, HTF closed-candle align |
 | `features.py` | Leak-free continuous features (vote-% retired as probability) |
+| `setups.py` | Shared causal `confluence_trend` setup filter (build-events and live score) |
 | `labels.py` | Triple-barrier, **stop-first**; `y=1` iff TP before stop **and** before vertical barrier (timeouts → `y=0`) |
 | `cv.py` | Purged & embargoed walk-forward splits |
-| `model.py` | L2 logistic + Platt calibration, Brier / ECE (OOS only) |
+| `model.py` | L2 logistic (default `C=0.002`, `calibration=none`); optional Platt / isotonic. Brier / ECE on OOS only |
 | `decide.py` | `p_win` + `E[R_net] > min_edge` gate + shadow log |
 | `execution.py` | Paper / ticket adapters (no UI scraping; Breakout has no official API) |
 | `cli.py` | `build-events`, `train`, `score`, `risk-demo`, `dry-run`, `shadow-decide` |
@@ -29,7 +30,10 @@ cd quant
 python3 -m breakout.cli risk-demo
 python3 -m breakout.cli dry-run
 python3 -m breakout.cli build-events --ohlcv path/to/1h.csv --out events.parquet
+# defaults: --setup confluence_trend --min-gap 12 --stop-mult 2 --rr 2 --horizon 72
+# ablation: --setup stride --stride 12
 python3 -m breakout.cli train --events events.parquet --out breakout/models/meta_logistic.json
+# defaults: --C 0.002 --calibration none (platt and isotonic remain available)
 python3 -m breakout.cli score --ohlcv path/to/1h.csv --side long --model breakout/models/meta_logistic.json
 python3 -m breakout.cli shadow-decide --side long --entry 100000 --stop 98500 --p-win 0.48
 

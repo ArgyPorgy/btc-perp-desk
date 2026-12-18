@@ -2,7 +2,7 @@
 
 IMPORTANT (Breakout Turbo upgrade): do NOT read the long/short %% printed below as a win probability.
 Audit: Rule-23 vote-as-%% averaged 84.6%% stated vs 31.8%% realized. Trading decisions must use the calibrated
-meta-model p_win from quant/breakout (L2 logistic + Platt) and E[R_net] after Breakout 0.08%% RT fees + slippage.
+meta-model p_win from quant/breakout (L2 logistic, calibration none by default) and E[R_net] after Breakout 0.08%% RT fees + slippage.
 This module remains a directional filter / feature source only (|S| veto still informative vs trading against trend).
 
 Tested core (each +1 bull / -1 bear): EMA50 vs EMA200 on 1h, 4h, 1d; close vs EMA50 on 1h and 4h; 1d close vs EMA200;
