@@ -21,12 +21,12 @@ crash_history.npy
 crash_blocks_1.8x.csv
 
 # Breakout Turbo local artifacts / tickets (retrain; do not commit synth data)
-quant/breakout_turbo/artifacts/*.parquet
-quant/breakout_turbo/tickets/
+quant/breakout/artifacts/*.parquet
+quant/breakout/tickets/
 quant/paper/shadow.jsonl
 .pytest_cache/
 
 # Launcher runtime output (its own .gitignore also covers config/state/ledgers)
 launcher/logs/
 launcher/out/
-quant/breakout_turbo/artifacts/*.json
+quant/breakout/artifacts/*.json

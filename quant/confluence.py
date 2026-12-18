@@ -1,12 +1,15 @@
 """Live confluence score per market — FILTER / primary side only, NOT a win probability.
 
-The 9 indicator checks are retained as a primary-side signal (sign of S) and a
-hard veto when |S| >= 7 against the trade. They are NOT nine independent votes
-and must NOT be read as a percentage probability (audit: Rule-23 vote-as-% had
-Brier skill -67% to -78% vs base rate; stated conf 84.6% vs realized 31.8%).
+IMPORTANT (Breakout Turbo upgrade): do NOT read the long/short % printed below as a win probability.
+Audit: Rule-23 vote-as-% averaged 84.6% stated vs 31.8% realized. Trading decisions must use the calibrated
+meta-model p_win from quant/breakout (L2 logistic + Platt) and E[R_net] after Breakout 0.08% RT fees + slippage.
+This module remains a directional filter / feature source only (|S| veto still informative vs trading against trend).
 
-Calibrated p_win comes from breakout_turbo.model.CalibratedMetaModel.
-Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT
+Tested core (each +1 bull / -1 bear): EMA50 vs EMA200 on 1h, 4h, 1d; close vs EMA50 on 1h and 4h; 1d close vs EMA200;
+24h return; 12h taker delta; position in the 48h range. Evidence (confluence_test.py, 2020+): trading AGAINST |S| >= 7
+loses -0.17 to -0.22R per trade on BTC (t -3.4); trading WITH it is ~0R.
+Live context (not backtestable here): OI vs price, funding.
+Run: python3 confluence.py [SYMBOL ...]   default BTCUSDT ETHUSDT HYPEUSDT XAUUSDT
 """
 import json
 import sys
@@ -59,7 +62,7 @@ def verdict(s):
 
 
 def legacy_vote_pct(s):
-    """DEPRECATED mapping — shown struck for audit continuity; never use as p_win."""
+    """DEPRECATED mapping — shown for audit continuity; never use as p_win."""
     return 100 * (s + 9) / 18
 
 
@@ -69,9 +72,10 @@ def main(syms):
         s = sum(1 if ok else -1 for _, ok in rows)
         side = "long" if s > 0 else ("short" if s < 0 else "flat")
         print(f"{sym} {px:,.4g}  S={s:+d}/9  primary_side={side}  "
-              f"[DEPRECATED vote-as-% long={legacy_vote_pct(s):.0f}% — DO NOT USE AS p_win]  -> {verdict(s)}")
+              f"vote-map long {legacy_vote_pct(s):.0f}% / short {legacy_vote_pct(-s):.0f}% "
+              f"(NOT p_win)  -> {verdict(s)}")
         print("   " + " | ".join(f"{name} {'+' if ok else '-'}" for name, ok in rows))
-        print("   Gate: use breakout_turbo calibrated p_win + E[R_net] > 0.05R after 0.08% RT fee + slip")
+        print("   Gate: use breakout calibrated p_win + E[R_net] > 0.05R after 0.08% RT fee + slip")
 
 
 if __name__ == "__main__":

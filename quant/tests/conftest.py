@@ -1,4 +1,5 @@
-"""Pytest path setup for quant/breakout_turbo imports."""
+"""Ensure `quant/` is on sys.path so `import breakout` and `import fapi` work."""
+from __future__ import annotations
 
 import sys
 from pathlib import Path
