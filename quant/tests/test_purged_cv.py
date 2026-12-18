@@ -7,6 +7,7 @@ import pytest
 
 from breakout.cv import (
     assert_no_label_leakage,
+    fit_indices_for_fold,
     purged_train_mask,
     quarterly_walk_forward,
 )
@@ -94,3 +95,27 @@ def test_calib_slice_does_not_overlap_fit_labels():
             continue
         calib_start = start_ms[f.calib_idx].min()
         assert np.all(end_ms[f.train_idx] < calib_start - embargo)
+
+
+def test_none_calibration_fit_union_stays_purged():
+    """train ∪ calib is what calibration=none fits, and it must not leak into test."""
+    start_ms, end_ms = _events(10_000, start="2020-01-01")
+    folds = list(
+        quarterly_walk_forward(
+            start_ms,
+            end_ms,
+            first_test="2022-07-01",
+            last_test_end="2024-01-01",
+            embargo_hours=24.0,
+            min_test=5,
+        )
+    )
+    assert folds
+    embargo = 24 * MS_HOUR
+    for f in folds:
+        fit = fit_indices_for_fold(f, calibration="none")
+        assert set(f.train_idx.tolist()).issubset(set(fit.tolist()))
+        assert set(f.calib_idx.tolist()).issubset(set(fit.tolist()))
+        assert len(set(fit.tolist()) & set(f.test_idx.tolist())) == 0
+        assert_no_label_leakage(fit, f.test_idx, start_ms, end_ms, embargo_ms=embargo)
+        assert np.array_equal(fit_indices_for_fold(f, calibration="platt"), np.asarray(f.train_idx))

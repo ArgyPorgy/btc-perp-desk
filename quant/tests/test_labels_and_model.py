@@ -122,4 +122,5 @@ def test_artifact_roundtrip_coef():
     m.fit(X[:150], y[:150], X[150:], y[150:])
     path_vars = m.to_artifact()
     assert len(path_vars.coef) == 3
-    assert path_vars.calibration == "platt"
+    assert path_vars.calibration == "none"
+    assert path_vars.C == pytest.approx(0.002)

@@ -29,6 +29,16 @@ LEVERAGE_CAPS: Dict[str, float] = {
 DEFAULT_MID_CAP_LEVERAGE = 3.0
 DEFAULT_SMALL_CAP_LEVERAGE = 2.0
 
+# Champion meta-model (2020–2026 confluence_trend walk-forward).
+# Swing cost checks use a hold inside the 72h label horizon .. 120h swap buffer.
+DEFAULT_MODEL_C = 0.002
+DEFAULT_CALIBRATION = "none"  # none | platt | isotonic
+DEFAULT_SWING_STOP_MULT = 2.0
+DEFAULT_SWING_RR = 2.0
+DEFAULT_SWING_HORIZON = 72
+DEFAULT_SETUP_MIN_GAP = 12
+DEFAULT_MAX_HOLD_H = 120.0
+
 # Major alts that share the 5x bucket with ETH/SOL/XRP
 MAJOR_5X = frozenset(
     {
@@ -107,11 +117,13 @@ class BreakoutTurboConfig:
     min_stop_pct: float = 0.004  # 0.4% of entry (matches setup_scan MIN_RISK)
     max_cost_r: float = 0.25  # reject if fee+slip+expected swap > 0.25R
     max_aggregate_room_fraction: float = 0.50  # all open risk ≤ 50% of binding room
-    default_max_hold_h: float = 120.0  # for expected-swap in pre-trade checks
+    # Expected-swap window for swing checks. Stays inside the 72h–120h swing horizon
+    # (triple-barrier label is 72h; 120h is the conservative overnight buffer).
+    default_max_hold_h: float = DEFAULT_MAX_HOLD_H
 
-    # Meta-model
-    model_C: float = 0.05  # L2 logistic inverse regularization
-    calibration: str = "platt"  # platt | isotonic | none
+    # Meta-model — direct log-loss logistic; Platt on small slices failed the ECE gate
+    model_C: float = DEFAULT_MODEL_C  # L2 logistic inverse regularization
+    calibration: str = DEFAULT_CALIBRATION  # none | platt | isotonic
     embargo_hours: float = 24.0
 
     # Max notional as multiple of equity (safety; leverage cap also binds)

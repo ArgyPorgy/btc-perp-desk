@@ -569,6 +569,7 @@ def test_e2e_build_events_train_score_paper_desk(tmp_path, monkeypatch):
         "build-events",
         "--ohlcv", str(ohlcv),
         "--out", str(events_path),
+        "--setup", "stride",
         "--horizon", "24",
         "--stride", "6",
     ])
@@ -680,6 +681,8 @@ def test_try_score_live_returns_valid_p_win(tmp_path, monkeypatch):
     model_path = tmp_path / "meta_logistic.json"
     m.to_artifact().save(model_path)
     monkeypatch.setattr(desk, "META_MODEL_PATH", model_path)
+    # Keep this regression offline: funding NaNs are the case under test.
+    monkeypatch.setattr(desk, "fetch_recent_funding", lambda symbol: (None, None))
 
     bars = []
     for i in range(n):
@@ -699,6 +702,10 @@ def test_try_score_live_returns_valid_p_win(tmp_path, monkeypatch):
     assert scored is not None, "try_score_live returned None (funding/volume regression)"
     assert 0.0 < scored["p_win"] < 1.0
     assert "expectancy_r" not in scored  # must not invent a fake EV that min()-caps real stops
+    assert "setup_active" in scored
+    # This fixture artifact is not setup-conditioned, so the live gate stays open.
+    assert scored["setup_required"] is False
+    assert scored["entry_allowed"] is True
     assert "s_delta12" in scored["features"]
     # Real volume path: vol_z / delta must be finite (not forced zeros from ones-padding)
     assert np.isfinite(scored["features"]["vol_z"])
