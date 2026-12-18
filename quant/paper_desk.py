@@ -1,99 +1,329 @@
 """Paper trading desk for Binance USDT perps (BTC, ETH, HYPE). Every call is recorded and scored automatically.
 
-Prop rules (Propr Turbo 1-Step, propr.xyz/rules, checked 2026-10-29): pass at +9% ($10,900). FAIL on either:
-  max drawdown 3%, STATIC: equity below $9,700 (3% under the $10,000 start; the floor never moves, profit adds room)
-  daily loss 3%: equity below 97% of the balance at 00:00 UTC (recomputed daily).
-The binding floor is the higher of the two. FULL-PORT MODE (user, 2026-11-17): every trade uses the whole account
-(notional = equity x LEVERAGE, 1x), one position at a time; the stop and target manage it and the half-room risk cap is
-off, so a stop-out can fail the account. Then `new-account` archives it and starts a fresh $10,000 account.
-With FULL_PORT = False the old rails apply: risk of everything open or pending <= half the room above the floor.
+Prop rules (Breakout Turbo 1-Step ONLY — breakoutprop.com): pass at +9% of starting balance. FAIL on either:
+  max drawdown 3%, STATIC: equity below start*(1-3%) (the floor NEVER trails up with profits)
+  daily loss 3%: equity (realized + unrealized) below 97% of the balance at 00:30 UTC (Breakout's daily reset).
+The binding floor is the higher of the two. FRACTIONAL RISK (audit upgrade): default 0.75%–1.0% of starting
+balance per trade, sized from stop distance; full-port 1x is DISABLED. A hard PropRiskEngine (quant/breakout)
+refuses any order whose stop + Breakout fees (0.04%/side) + slippage buffer exceeds remaining room, breaches
+the symbol leverage cap, or adds a second correlated crypto directional unit. Challenge pass (+9%) halts new risk.
 
 Two books share one account:
-  swing  tested setups (S10/S20/B20 on BTC), 0.5% risk, 4h triggers, managed on 1h candles.
-  scalp  discretionary chart-read trades, long or short, any listed market; default 0.35% risk, managed on 5m candles,
-         24h max hold. Every scalp needs a written thesis (--note). Rails: at most 3 open positions, no new scalp after
-         the day's realised scalp loss reaches 1.5% of equity. The track record is split by book, so the scalp book
-         earns its place or gets cut.
+  swing  tested setups (S10/S20/B20 on BTC) + calibrated meta-label gate, ~1% risk, 4h triggers.
+  scalp  QUARANTINED by default (audit: 17% win rate, -0.42R avg). Pass --allow-scalp to override for research only.
 
   python3 paper_desk.py                 # process orders/positions against closed candles, print report
   python3 paper_desk.py add --id A --side long --trigger close_above --level 79732 --stop low_since:2026-10-24T12:00 \
-        --target-r 2 --expires 2026-10-26T12:00 --oco G1 --note "reclaim long"
-  python3 paper_desk.py add --id M --side short --trigger market --stop 80400 --target 78450   # enter now
-  python3 paper_desk.py add --id X1 --book scalp --symbol HYPEUSDT --side long --trigger limit --level 84.2 \
-        --stop 83.1 --target-r 2 --expires 2026-10-29T18:00 --note "retest of 82.5 breakout"   # limit fills on a touch (5m)
-  python3 paper_desk.py add --id X2 --book scalp --side short --trigger close_below --tf 15m --level 79900 --stop 80250 --target-r 1.5
+        --target-r 2 --expires 2026-10-26T12:00 --oco G1 --note "reclaim long" --p-win 0.45
+  python3 paper_desk.py add --id M --side short --trigger market --stop 80400 --target 78450 --p-win 0.44
   python3 paper_desk.py cancel A
-  python3 paper_desk.py close POSITION_ID       # close an open position at the current price
-  python3 paper_desk.py modify L1 --stop 79500  # tighten a stop (never widen) and/or move the target
-  python3 paper_desk.py journal "- 1h: ...\n- DECISION: HOLD ..."   # append a dated entry to paper/journal.md
+  python3 paper_desk.py close POSITION_ID
+  python3 paper_desk.py modify L1 --stop 79500
+  python3 paper_desk.py journal "- 1h: ...\\n- DECISION: HOLD ..."
   python3 paper_desk.py shadow --id S1 --side long --entry 80409 --at 2026-10-29T14:15 --stop 79990 --target 81037 \
-        --why "cancelled on the backtest; plan side fired"   # score a trade the plan called for but I skipped/cancelled
-Shadow trades are resolved on 5m candles like scalps and reported as their own record (R only, no money), so the cost
-or value of my overrides is measured. Lessons and mistakes live in paper/lessons.md.
+        --why "filtered by expectancy gate" --p-win 0.38
+Shadow trades log calibrated p_win / features / counterfactual R. Lessons: paper/lessons.md.
+Framework CLI: python3 -m breakout.cli dry-run | risk-demo | train | shadow-decide
 
-Rules: triggers 'close_above' / 'close_below' fill at the CLOSE of the first candle of --tf (default 4h; closed after
-the order was placed) beyond the level; 'limit' fills at the level when a 5m candle trades THROUGH it (a bare touch doesn't count). Swing positions
-are managed on closed 1h candles, scalps on 5m: if stop and target are both touched in the same candle the stop counts
-(conservative). Fees 0.05% per side. Size = risk % of equity / stop distance.
+Rules: triggers 'close_above' / 'close_below' fill at the CLOSE of the first candle of --tf (default 4h) beyond the
+level; 'limit' fills when a 5m candle trades THROUGH the level. If stop and target are both touched in the same candle
+the stop counts (conservative). Fees 0.04% per side (Breakout). Size = (risk% of start) / stop distance.
 """
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import numpy as np
+
 from fapi import base  # Binance futures REST, or the local fallback where it is geo-blocked
+
+# Breakout Turbo risk / costs (hard invariants)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from breakout.config import BreakoutTurboConfig, leverage_cap  # noqa: E402
+from breakout.costs import CostModel  # noqa: E402
+from breakout.risk import (  # noqa: E402
+    AccountState,
+    OpenPosition,
+    PropRiskEngine,
+    TradeProposal,
+    daily_reset_ms,
+)
+
 REST = base()
-FEE = 0.0005
-SYMBOLS = ("BTCUSDT", "ETHUSDT", "HYPEUSDT", "XAUUSDT")  # XAUUSDT = gold perp (added 2026-11-30 on the user's request)
-SCALP_RISK, SCALP_DAY_STOP, MAX_OPEN = 0.2, 1.0, 3  # 0.2% until a scalp pattern passes the desk bar (lessons rule 22)
-NOTIONAL = 10000.0  # default position size in USD (user, 2026-11-01): $10k notional = 1x the account; risk = notional x stop distance
-FULL_PORT = True  # user, 2026-11-17: full port every trade (notional = equity x LEVERAGE), managed by SL/TP; no half-room cap
-LEVERAGE = 1.0  # 1x; more is the desk's call (user) - kept at 1x
-# Exit management (user, 2026-11-20; lessons rule 29): at TP1 (the order's target) close TP1_FRAC of the position and move the
-# stop to breakeven; the runner then trails TRAIL_R x the original risk behind the best price, with no fixed TP2.
-# Backtest on B20 (n=36): fixed 1.5R +0.35R/trade; 50% at 1.5R + BE + 1R trail +0.43R (t 2.0). --fixed-target opts out.
+# Defaults for constants / CLI help; live evaluation always builds per-account config from s["start_equity"]
+_DEFAULT_CFG = BreakoutTurboConfig()
+FEE = _DEFAULT_CFG.fee_per_side  # 0.04% Breakout
+SLIP_BUFFER = _DEFAULT_CFG.slippage_per_side
+DAILY_SWAP_PCT = _DEFAULT_CFG.daily_swap_pct
+SYMBOLS = ("BTCUSDT", "ETHUSDT", "HYPEUSDT", "XAUUSDT")
+SCALP_RISK, SCALP_DAY_STOP, MAX_OPEN = 0.2, 1.0, 1
+SCALP_BOOK_ENABLED = False  # quarantine negative-expectancy scalps (audit)
+NOTIONAL = None  # retired: size from stop + fractional risk, never full-port notional
+FULL_PORT = False  # KILLED — full-port 1x blew accounts 1–3 on a 3% Turbo floor
+LEVERAGE = 1.0  # informational only; Breakout symbol caps enforced by PropRiskEngine
 TP1_FRAC = 0.5
 TRAIL_R = 1.0
-MAX_SLIP_R = 0.35  # rule-27 tag orders fill only on a close within 0.35x the planned risk past the level (no chase)
-TARGET_PCT, MAX_DD_PCT, DAILY_PCT = 9.0, 3.0, 3.0  # Propr Turbo 1-Step
+MAX_SLIP_R = 0.35
+TARGET_PCT = _DEFAULT_CFG.profit_target_pct
+MAX_DD_PCT = _DEFAULT_CFG.static_max_dd_pct
+DAILY_PCT = _DEFAULT_CFG.daily_loss_pct
+DAILY_RESET_HOUR = _DEFAULT_CFG.daily_reset_hour_utc  # 0
+DAILY_RESET_MINUTE = _DEFAULT_CFG.daily_reset_minute_utc  # 30 — Breakout, not 00:00 Propr
+DEFAULT_RISK_PCT = _DEFAULT_CFG.risk_pct_default  # 1.0% of starting balance
 
 
-def day_start_balance(s):
-    """Balance at 00:00 UTC: closed P&L plus realised partials (TP1 halves) taken before midnight; unrealised excluded."""
-    day0 = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000
+def config_for_account(s, *, allow_scalp: bool = False) -> BreakoutTurboConfig:
+    """Per-account Turbo config — start_balance must match the challenge size ($10k/$25k/…)."""
+    scalp = bool(allow_scalp or s.get("scalp_book_enabled", SCALP_BOOK_ENABLED))
+    return BreakoutTurboConfig(
+        start_balance=float(s["start_equity"]),
+        scalp_book_enabled=scalp,
+    )
+
+
+def costs_for_account(s, *, allow_scalp: bool = False) -> CostModel:
+    return CostModel.from_config(config_for_account(s, allow_scalp=allow_scalp))
+
+
+def risk_engine_for_account(s, *, allow_scalp: bool = False) -> PropRiskEngine:
+    cfg = config_for_account(s, allow_scalp=allow_scalp)
+    return PropRiskEngine(cfg, CostModel.from_config(cfg))
+
+
+def _now_ms():
+    return int(time.time() * 1000)
+
+
+def day_reset_ms(now_ms=None):
+    """Most recent Breakout daily reset (00:30 UTC)."""
+    return daily_reset_ms(
+        now_ms if now_ms is not None else _now_ms(),
+        hour=DAILY_RESET_HOUR,
+        minute=DAILY_RESET_MINUTE,
+    )
+
+
+def _ledger_balance_at(s, cutoff_ms):
+    """Realized ledger equity as of cutoff_ms (closed PnL + partials before cutoff)."""
     bal = s["start_equity"]
     for x in s["closed"]:
-        if x["closed_ms"] < day0:
+        if x["closed_ms"] < cutoff_ms:
             bal += x["pnl"]
-        else:  # closed today: its partials taken before midnight were already in the midnight balance
-            bal += sum(q["pnl"] for q in x.get("partials", []) if q["at_ms"] < day0)
+        else:
+            bal += sum(q["pnl"] for q in x.get("partials", []) if q["at_ms"] < cutoff_ms)
     for p in s["positions"]:
-        bal += sum(q["pnl"] for q in p.get("partials", []) if q["at_ms"] < day0)
+        bal += sum(q["pnl"] for q in p.get("partials", []) if q["at_ms"] < cutoff_ms)
     return bal
 
 
-def floor(s):
-    """Equity below this fails the account: max(static 3% under the start, 3% under today's 00:00 UTC balance)."""
-    return max(s["start_equity"] * (1 - MAX_DD_PCT / 100), day_start_balance(s) * (1 - DAILY_PCT / 100))
+def day_start_balance(s, now_ms=None):
+    """Equity snapshot at last 00:30 UTC reset (prefer persisted mark snapshot)."""
+    day0 = day_reset_ms(now_ms)
+    snap = s.get("balance_at_daily_reset")
+    if snap is not None and s.get("daily_reset_ms") == day0:
+        return float(snap)
+    return _ledger_balance_at(s, day0)
 
 
-def open_risk(s):
-    """$ lost if every open position and pending order hit its stop (pending at their own risk %), fees included."""
-    r = sum(abs(p["entry"] - p["stop"]) * p["qty"] + FEE * 2 * p["entry"] * p["qty"] for p in s["positions"])
-    return r + sum(pending_risk(s, o) for o in s["orders"])
+def mark_equity(s, prices=None):
+    """Equity = cash equity field already includes realized; add unrealized if prices given."""
+    eq = s["equity"]
+    if not prices:
+        return eq
+    u = 0.0
+    for p in s["positions"]:
+        px = prices.get(sym(p))
+        if px is None:
+            continue
+        side = 1 if p["side"] == "long" else -1
+        u += (px - p["entry"]) * side * p["qty"]
+    return eq + u
 
 
-def pending_risk(s, o):
-    """Estimated dollar risk of a pending order: notional x stop distance when both are known, else the % risk."""
-    if o.get("notional") and isinstance(o.get("stop"), (int, float)) and o.get("level"):
-        return o["notional"] * abs(o["level"] - o["stop"]) / o["level"] * 1.2
-    return s["equity"] * (o.get("risk_pct") or s["risk_pct"]) / 100 * 1.2
-import os
+def floor(s, now_ms=None, prices=None):
+    """Fail if mark-to-market equity breaches static or daily floor (00:30 UTC reset)."""
+    static = s["start_equity"] * (1 - MAX_DD_PCT / 100)
+    daily = day_start_balance(s, now_ms) * (1 - DAILY_PCT / 100)
+    return max(static, daily)
+
+
+def open_risk(s, *, allow_scalp: bool = False):
+    """$ lost if every open position and pending order hit its stop, fees+slip+swap included."""
+    costs = costs_for_account(s, allow_scalp=allow_scalp)
+    r = 0.0
+    for p in s["positions"]:
+        r += costs.stop_out_cost_usd(
+            p["entry"], p["stop"], p["qty"],
+            include_slippage=True,
+            hold_hours=float(p.get("max_hold_h", 120)),
+        )
+    return r + sum(pending_risk(s, o, allow_scalp=allow_scalp) for o in s["orders"])
+
+
+def pending_risk(s, o, *, allow_scalp: bool = False):
+    """Estimated dollar risk of a pending order including fee + slippage + expected swap."""
+    costs = costs_for_account(s, allow_scalp=allow_scalp)
+    risk_pct = o.get("risk_pct") or s.get("risk_pct") or DEFAULT_RISK_PCT
+    start = s["start_equity"]
+    hold = float(o.get("max_hold_h", 120))
+    if isinstance(o.get("stop"), (int, float)) and o.get("level"):
+        dollar = start * risk_pct / 100
+        risk_px = abs(o["level"] - o["stop"])
+        if risk_px > 0:
+            qty = dollar / risk_px
+            return costs.stop_out_cost_usd(
+                o["level"], o["stop"], qty, include_slippage=True, hold_hours=hold
+            )
+    return start * risk_pct / 100 * 1.2
+
+
+def account_state_from_desk(s, prices=None, now_ms=None, *, allow_scalp: bool = False,
+                            exclude_pending_id=None):
+    """Build breakout.AccountState from paper_desk JSON state (MTM when prices given)."""
+    now_ms = now_ms if now_ms is not None else _now_ms()
+    eq = mark_equity(s, prices)
+    positions = []
+    for p in s["positions"]:
+        u = 0.0
+        if prices and sym(p) in prices:
+            side = 1 if p["side"] == "long" else -1
+            u = (prices[sym(p)] - p["entry"]) * side * p["qty"]
+        positions.append(
+            OpenPosition(
+                symbol=sym(p),
+                side=p["side"],
+                entry=p["entry"],
+                stop=p["stop"],
+                qty=p["qty"],
+                book=p.get("book", "swing"),
+                unrealized_pnl=u,
+                is_crypto=sym(p) != "XAUUSDT",
+                max_hold_h=float(p.get("max_hold_h", 120)),
+                opened_ms=p.get("opened_ms"),
+            )
+        )
+    start = s["start_equity"]
+    cfg = config_for_account(s, allow_scalp=allow_scalp)
+    passed = eq >= cfg.profit_target_equity or bool(s.get("challenge_passed"))
+    # Sticky fail from state OR current breach (<= floor)
+    failed = bool(s.get("account_failed")) or eq <= floor(s, now_ms, prices)
+    pending = sum(
+        pending_risk(s, o, allow_scalp=allow_scalp)
+        for o in s["orders"]
+        if exclude_pending_id is None or o.get("id") != exclude_pending_id
+    )
+    return AccountState(
+        start_balance=start,
+        equity=eq,
+        balance_at_daily_reset=day_start_balance(s, now_ms),
+        positions=positions,
+        pending_risk_usd=pending,
+        challenge_passed=passed,
+        account_failed=failed,
+        now_ms=now_ms,
+    )
+
+
+def fetch_mark_prices(s, extra_symbols=None):
+    """Live/mark prices for ALL open + pending (+ extra) symbols. Never returns None."""
+    syms = {"BTCUSDT"}
+    for p in s.get("positions", []) + s.get("orders", []):
+        syms.add(sym(p))
+    if extra_symbols:
+        syms |= {x.upper() for x in extra_symbols}
+    return {x: price_now(x) for x in sorted(syms)}
+
+
+def persist_daily_reset(s, prices, now_ms=None, events=None):
+    """Write balance_at_daily_reset = max(ledger, mark equity) at each new 00:30 UTC."""
+    now_ms = now_ms if now_ms is not None else _now_ms()
+    day0 = day_reset_ms(now_ms)
+    if s.get("daily_reset_ms") == day0 and s.get("balance_at_daily_reset") is not None:
+        return s
+    ledger = _ledger_balance_at(s, day0)
+    mark = mark_equity(s, prices)
+    snap = max(ledger, mark)
+    s["daily_reset_ms"] = day0
+    s["balance_at_daily_reset"] = snap
+    if events is not None:
+        events.append(f"DAILY RESET 00:30 UTC: balance_at_daily_reset ${snap:,.2f} (max ledger/mark)")
+    return s
+
+
+def _utc_midnights_in_open_interval(lo_ms, now_ms):
+    """Return 00:00 UTC timestamps strictly in (lo_ms, now_ms]."""
+    if now_ms is None or lo_ms is None or now_ms <= lo_ms:
+        return []
+    dt = datetime.fromtimestamp(lo_ms / 1000.0, tz=timezone.utc)
+    mid = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+    if int(mid.timestamp() * 1000) <= lo_ms:
+        mid = mid + timedelta(days=1)
+    out = []
+    while True:
+        ms = int(mid.timestamp() * 1000)
+        if ms > now_ms:
+            break
+        out.append(ms)
+        mid = mid + timedelta(days=1)
+    return out
+
+
+def charge_daily_swap(s, now_ms=None, events=None):
+    """Accrue 0.033% daily swap per open position for each 00:00 UTC midnight crossed.
+
+    Counts midnights strictly in (max(opened_ms, last_swap_ms), now_ms] so a position
+    opened after today's 00:00 is not charged until the next rollover, and multi-day
+    gaps charge the exact number of nights missed.
+    """
+    now_ms = now_ms if now_ms is not None else _now_ms()
+    charged = 0.0
+    nights_total = 0
+    for p in s["positions"]:
+        opened = int(p.get("opened_ms") or 0)
+        last = int(p.get("last_swap_ms") or 0)
+        lo = max(opened, last)
+        mids = _utc_midnights_in_open_interval(lo, now_ms)
+        if not mids:
+            continue
+        notional = abs(p["entry"] * p["qty"])
+        night_fee = notional * DAILY_SWAP_PCT
+        fee = night_fee * len(mids)
+        charged += fee
+        nights_total += len(mids)
+        swaps = p.setdefault("swaps", [])
+        for mid in mids:
+            swaps.append({"at_ms": mid, "usd": night_fee})
+        p["last_swap_ms"] = mids[-1]
+    if charged:
+        s["equity"] -= charged
+        if events is not None:
+            events.append(
+                f"SWAP 00:00 UTC: −${charged:,.2f} ({nights_total} night(s) on "
+                f"{sum(1 for p in s['positions'] if p.get('swaps'))} pos, 0.033%/day)"
+            )
+    from breakout.risk import midnight_utc_ms
+
+    s["last_swap_ms"] = midnight_utc_ms(now_ms)
+    return s
+
+
 STATE = Path(os.environ.get("PAPER_STATE", Path(__file__).parent / "paper" / "state.json"))
 JOURNAL = STATE.parent / "journal.md"
+META_MODEL_PATH = Path(
+    os.environ.get(
+        "BREAKOUT_META_MODEL",
+        str(Path(__file__).resolve().parent / "breakout" / "models" / "meta_logistic.json"),
+    )
+)
+# Back-compat aliases used by older tests / report helpers
+BREAKOUT_CFG = _DEFAULT_CFG
+COSTS = CostModel.from_config(_DEFAULT_CFG)
+RISK_ENGINE = PropRiskEngine(_DEFAULT_CFG, COSTS)
 
 
 def get(url, tries=3):
@@ -124,7 +354,20 @@ def klines(interval, start_ms, symbol="BTCUSDT"):
     out, now = [], time.time() * 1000
     while True:
         k = get(f"{REST}/fapi/v1/klines?symbol={symbol}&interval={interval}&limit=1500&startTime={int(start_ms)}")
-        out += [{"t": x[0], "T": x[6], "o": float(x[1]), "h": float(x[2]), "l": float(x[3]), "c": float(x[4])} for x in k]
+        # Binance kline: [open_time, o, h, l, c, volume, close_time, ..., taker_buy_base (idx 9)]
+        out += [
+            {
+                "t": x[0],
+                "T": x[6],
+                "o": float(x[1]),
+                "h": float(x[2]),
+                "l": float(x[3]),
+                "c": float(x[4]),
+                "v": float(x[5]),
+                "tbv": float(x[9]) if len(x) > 9 else float(x[5]) * 0.5,
+            }
+            for x in k
+        ]
         if len(k) < 1500:
             break
         start_ms = k[-1][0] + 1
@@ -134,7 +377,16 @@ def klines(interval, start_ms, symbol="BTCUSDT"):
 def load():
     if STATE.exists():
         return json.loads(STATE.read_text())
-    return {"start_equity": 10000.0, "equity": 10000.0, "risk_pct": 0.5, "orders": [], "positions": [], "closed": []}
+    return {
+        "start_equity": 10000.0,
+        "equity": 10000.0,
+        "risk_pct": DEFAULT_RISK_PCT,
+        "firm": "breakout_turbo",
+        "orders": [],
+        "positions": [],
+        "closed": [],
+        "shadow": [],
+    }
 
 
 def save(s):
@@ -144,6 +396,58 @@ def save(s):
 
 def price_now(symbol="BTCUSDT"):
     return float(get(f"{REST}/fapi/v1/ticker/price?symbol={symbol}")["price"])
+
+
+def try_score_live(symbol: str, side: str, entry: float = None):
+    """Score calibrated p_win from BREAKOUT_META_MODEL artifact + recent 1h features.
+
+    Returns dict with p_win + features, or None if artifact/data unavailable.
+    Does NOT invent a fake expectancy_r (PropRiskEngine recomputes EV from the real
+    stop/target; a hardcoded 1.5%/2R EV would incorrectly min()-cap wider stops).
+
+    Funding NaNs are filled with 0.0 (matching cli score); any other NaN → None.
+    """
+    if not META_MODEL_PATH.exists():
+        return None
+    try:
+        from breakout.features import build_features_from_ohlcv, side_align
+        from breakout.model import CalibratedMetaModel, MetaModelArtifact
+
+        art = MetaModelArtifact.load(META_MODEL_PATH)
+        model = CalibratedMetaModel.from_artifact(art)
+        start_ms = int(time.time() * 1000) - 800 * 3600_000
+        bars = klines("1h", start_ms, symbol)
+        if len(bars) < 60:
+            return None
+        t = np.array([b["t"] for b in bars], dtype=np.int64)
+        o = np.array([b["o"] for b in bars], dtype=float)
+        h = np.array([b["h"] for b in bars], dtype=float)
+        l = np.array([b["l"] for b in bars], dtype=float)
+        c = np.array([b["c"] for b in bars], dtype=float)
+        v = np.array([b.get("v", 1.0) for b in bars], dtype=float)
+        tbv = np.array([b.get("tbv", b.get("v", 1.0) * 0.5) for b in bars], dtype=float)
+        # funding_t/rate omitted → all-NaN funding; filled below (do not drop the row)
+        X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=None, funding_rate=None)
+        side_i = 1 if side == "long" else -1
+        Xs = side_align(X, np.full(len(X), side_i))
+        cols = list(art.feature_names)
+        missing = [f for f in cols if f not in Xs.columns]
+        if missing:
+            raise ValueError(f"score missing feature columns: {sorted(missing)}")
+        row = Xs.iloc[[-1]][cols].replace([np.inf, -np.inf], np.nan).copy()
+        for col in cols:
+            if "funding" in col:
+                row[col] = row[col].fillna(0.0)
+        if row.isna().any().any():
+            return None  # non-funding NaN (warmup / gap)
+        p = float(model.predict_proba(row.values)[0])
+        return {
+            "p_win": p,
+            "features": {k: float(row.iloc[0][k]) for k in cols},
+            "model_path": str(META_MODEL_PATH),
+        }
+    except Exception:
+        return None
 
 
 def sym(x):
@@ -162,7 +466,7 @@ def resolve_stop(spec, side, upto_ms, symbol="BTCUSDT"):
     raise ValueError(spec)
 
 
-def open_position(s, o, entry, at_ms, events):
+def open_position(s, o, entry, at_ms, events, prices=None):
     side = 1 if o["side"] == "long" else -1
     stop = resolve_stop(o["stop"], side, at_ms, sym(o))
     risk_px = (entry - stop) * side
@@ -170,38 +474,83 @@ def open_position(s, o, entry, at_ms, events):
         events.append(f"SKIPPED {o['id']}: stop {px(stop)} is on the wrong side of (or too close to) entry {px(entry)}")
         return
     target = o.get("target") or entry + side * o["target_r"] * risk_px
-    if o.get("full_port"):  # the whole account at fill: notional = equity x leverage, one position at a time
-        if s["positions"]:
-            events.append(f"SKIPPED {o['id']}: full-port mode allows one position at a time ({s['positions'][0]['id']} is open)")
-            return
-        if s["equity"] - floor(s) <= 0:
-            events.append(f"SKIPPED {o['id']}: the account has failed (equity at or below the floor); run new-account")
-            return
-        qty = s["equity"] * LEVERAGE / entry
-        risk_pct = round(qty * risk_px / s["equity"] * 100, 3)
-        stop_loss = qty * risk_px + FEE * (entry + stop) * qty  # what a stop-out costs, fees included
-        if stop_loss >= s["equity"] - floor(s):
-            events.append(f"SKIPPED {o['id']}: a stop-out at {px(stop)} from the fill {px(entry)} would cost ${stop_loss:,.0f}, "
-                          f"more than the ${s['equity'] - floor(s):,.0f} room - it would fail the account")
-            return
-    elif o.get("notional"):  # fixed position size: the stop distance sets the dollar risk
-        qty = o["notional"] / entry
-        risk_pct = round(qty * risk_px / s["equity"] * 100, 3)
-        room = s["equity"] - floor(s)
-        if qty * risk_px + open_risk(s) > room / 2:
-            events.append(f"SKIPPED {o['id']}: ${o['notional']:,.0f} notional with a {risk_px / entry * 100:.2f}% stop risks "
-                          f"${qty * risk_px:,.0f}; with open risk ${open_risk(s):,.0f} that exceeds half the room (${room / 2:,.0f})")
-            return
-    else:
-        risk_pct = o.get("risk_pct") or s["risk_pct"]
-        qty = s["equity"] * risk_pct / 100 / risk_px
+    allow_scalp = bool(o.get("allow_scalp") or s.get("scalp_book_enabled") or SCALP_BOOK_ENABLED)
+    if o.get("book") == "scalp" and not allow_scalp:
+        events.append(f"SKIPPED {o['id']}: scalp book quarantined (Breakout Turbo — negative expectancy path)")
+        return
+    # Mark ALL open symbols to market before risk eval (never prices=None)
+    if prices is None:
+        prices = fetch_mark_prices(s, extra_symbols=[sym(o)])
+    persist_daily_reset(s, prices, now_ms=at_ms, events=events)
+    charge_daily_swap(s, now_ms=at_ms, events=events)
+    eng = risk_engine_for_account(s, allow_scalp=allow_scalp)
+    st = account_state_from_desk(
+        s, prices=prices, now_ms=at_ms, allow_scalp=allow_scalp, exclude_pending_id=o.get("id")
+    )
+    risk_pct = o.get("risk_pct") or s.get("risk_pct") or DEFAULT_RISK_PCT
+    # Meta-gated trades default to fixed SL/TP so payoffs match triple-barrier labels
+    is_meta = o.get("p_win") is not None
+    manage = o.get("manage")
+    if manage is None:
+        manage = "fixed" if is_meta else "tp1_trail"
+    prop = TradeProposal(
+        symbol=sym(o),
+        side=o["side"],
+        entry=entry,
+        stop=stop,
+        target=target,
+        target_r=o.get("target_r") or (abs(target - entry) / risk_px if risk_px else 2.0),
+        book=o.get("book", "swing"),
+        risk_pct=risk_pct,
+        p_win=o.get("p_win"),
+        expectancy_r=o.get("expectancy_r"),
+        is_external_signal=bool(o.get("external_signal")),
+        is_crypto=sym(o) != "XAUUSDT",
+        note=o.get("note", ""),
+        max_hold_h=float(o.get("max_hold_h", 120)),
+        require_p_win=False if o.get("research") else None,
+    )
+    decision = eng.evaluate(st, prop)
+    if not decision.allowed:
+        events.append(f"SKIPPED {o['id']}: risk engine — {decision.message}")
+        s.setdefault("shadow", []).append({
+            "id": f"SH_{o['id']}_{int(at_ms)}",
+            "symbol": sym(o),
+            "side": o["side"],
+            "entry": entry,
+            "at_ms": at_ms,
+            "stop": stop,
+            "target": target,
+            "why": f"risk refused: {decision.message}",
+            "result": None,
+            "R": None,
+            "p_win": o.get("p_win"),
+            "expectancy_r": o.get("expectancy_r"),
+            "features": o.get("features"),
+            "max_hold_h": o.get("max_hold_h", 168),
+        })
+        return
+    if st.account_failed:
+        s["account_failed"] = True
+    if st.challenge_passed:
+        s["challenge_passed"] = True
+    qty = decision.qty
+    risk_pct = decision.risk_pct_used
     p = {"id": o["id"], "symbol": sym(o), "book": o.get("book", "swing"), "side": o["side"], "entry": entry, "stop": stop,
          "target": target, "qty": qty, "risk_pct": risk_pct, "opened_ms": at_ms, "note": o.get("note", ""),
-         "max_hold_h": o.get("max_hold_h", 168), "conf": o.get("conf"),
-         "manage": o.get("manage", "tp1_trail"), "orig_qty": qty, "orig_stop": stop, "partials": [], "checked_ms": at_ms}
+         "max_hold_h": o.get("max_hold_h", 168), "conf": o.get("conf"), "p_win": o.get("p_win"),
+         "expectancy_r": decision.expectancy_r if decision.expectancy_r else o.get("expectancy_r"),
+         "features": o.get("features"),
+         "manage": manage, "orig_qty": qty, "orig_stop": stop, "partials": [], "checked_ms": at_ms,
+         "leverage_cap": decision.leverage_cap, "stop_loss_total": decision.stop_loss_total}
     s["positions"].append(p)
-    events.append(f"ENTERED {p['book']} {p['side'].upper()} {p['id']} {p['symbol']} @ {px(entry)} | stop {px(stop)} | target {px(target)} | "
-                  f"size {qty:.4f} {p['symbol'][:-4]} (${qty * entry:,.0f} notional, risk ${qty * risk_px:,.0f}, {risk_pct}%) | {iso(at_ms)}")
+    events.append(
+        f"ENTERED {p['book']} {p['side'].upper()} {p['id']} {p['symbol']} @ {px(entry)} | stop {px(stop)} | target {px(target)} | "
+        f"size {qty:.4f} {p['symbol'][:-4]} (${qty * entry:,.0f} notional, risk ${decision.dollar_risk:,.0f}, {risk_pct:.2f}% of start) | "
+        f"lev {decision.leverage_used:.2f}x/{decision.leverage_cap:.0f}x | manage={manage}"
+        + (f" | p_win {o['p_win']:.3f}" if o.get("p_win") is not None else "")
+        + f" | {iso(at_ms)}"
+    )
     if o.get("oco"):
         for other in [x for x in s["orders"] if x.get("oco") == o["oco"] and x["id"] != o["id"]]:
             s["orders"].remove(other)
@@ -211,13 +560,17 @@ def open_position(s, o, entry, at_ms, events):
 def close_position(s, p, exit_px, at_ms, reason, events):
     side = 1 if p["side"] == "long" else -1
     pnl = (exit_px - p["entry"]) * side * p["qty"] - FEE * (p["entry"] + exit_px) * p["qty"]
-    s["equity"] += pnl
-    total = pnl + sum(x["pnl"] for x in p.get("partials", []))  # partials were added to equity when taken
+    s["equity"] += pnl  # price+fee only; swaps already deducted by charge_daily_swap
+    swap_paid = sum(x["usd"] for x in p.get("swaps", []))
+    # closed pnl must match equity delta (partials already in equity; swaps already deducted)
+    total = pnl + sum(x["pnl"] for x in p.get("partials", [])) - swap_paid
     risk_usd = abs(p["entry"] - p.get("orig_stop", p["stop"])) * p.get("orig_qty", p["qty"])
     s["positions"].remove(p)
-    s["closed"].append({**p, "exit": exit_px, "closed_ms": at_ms, "reason": reason, "pnl": total, "R": total / risk_usd})
-    part = f" (runner ${pnl:+,.2f} + partials ${total - pnl:+,.2f})" if p.get("partials") else ""
-    events.append(f"CLOSED {p.get('book', 'swing')} {p['side'].upper()} {p['id']} {sym(p)} @ {px(exit_px)} ({reason}) | PnL ${total:+,.2f}{part} = "
+    s["closed"].append({**p, "exit": exit_px, "closed_ms": at_ms, "reason": reason, "pnl": total,
+                        "swap_usd": swap_paid, "R": total / risk_usd if risk_usd else 0.0})
+    part = f" (runner ${pnl:+,.2f} + partials ${total + swap_paid - pnl:+,.2f})" if p.get("partials") else ""
+    swap_note = f" −swap ${swap_paid:,.2f}" if swap_paid else ""
+    events.append(f"CLOSED {p.get('book', 'swing')} {p['side'].upper()} {p['id']} {sym(p)} @ {px(exit_px)} ({reason}) | PnL ${total:+,.2f}{part}{swap_note} = "
                   f"{total / risk_usd:+.2f}R | equity ${s['equity']:,.2f} | {iso(at_ms)}")
 
 
@@ -237,6 +590,14 @@ def take_tp1(s, p, b, events):
 def process(s):
     events = []
     now = time.time() * 1000
+    # Accrue swap (00:00 UTC) and persist 00:30 UTC daily reset before fills
+    try:
+        prices0 = fetch_mark_prices(s)
+    except Exception:
+        prices0 = {}
+    if prices0:
+        persist_daily_reset(s, prices0, now_ms=now, events=events)
+    charge_daily_swap(s, now_ms=now, events=events)
     # 1) pending orders vs closed 4h candles
     for o in list(s["orders"]):
         if o not in s["orders"]:
@@ -279,7 +640,8 @@ def process(s):
                 # trade THROUGH the level (a bare touch may not fill a real resting order at the back of the queue)
                 if (o["side"] == "long" and b["l"] < o["level"]) or (o["side"] == "short" and b["h"] > o["level"]):
                     s["orders"].remove(o)
-                    open_position(s, o, o["level"], b["t"], events)
+                    prices = fetch_mark_prices(s, extra_symbols=[sym(o)])
+                    open_position(s, o, o["level"], b["t"], events, prices=prices)
                     break
             continue
         tf = o.get("tf", "4h")
@@ -312,7 +674,8 @@ def process(s):
                     continue
             if hit:
                 s["orders"].remove(o)
-                open_position(s, o, b["c"], b["T"] + 1, events)
+                prices = fetch_mark_prices(s, extra_symbols=[sym(o)])
+                open_position(s, o, b["c"], b["T"] + 1, events, prices=prices)
                 break
     for o in [o for o in s["orders"] if o.get("expires_ms") and now > o["expires_ms"]]:
         s["orders"].remove(o)
@@ -374,18 +737,31 @@ def process(s):
 
 
 def report(s, events):
-    prices = {x: price_now(x) for x in sorted({"BTCUSDT"} | {sym(p) for p in s["positions"] + s["orders"]})}
+    prices = fetch_mark_prices(s)
+    persist_daily_reset(s, prices, events=events)
+    cfg = config_for_account(s)
     print("   ".join(f"{k[:-4]} {px(v)}" for k, v in prices.items()) + f"   |   {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
     for e in events:
         print(f"EVENT: {e}")
-    print(f"\nequity ${s['equity']:,.2f} ({(s['equity'] / s['start_equity'] - 1) * 100:+.2f}%, target +{TARGET_PCT:.0f}% = ${s['start_equity'] * (1 + TARGET_PCT / 100):,.0f}; swing risk {s['risk_pct']}%, scalp {SCALP_RISK}%)")
-    room = s["equity"] - floor(s)
-    static, daily = s["start_equity"] * (1 - MAX_DD_PCT / 100), day_start_balance(s) * (1 - DAILY_PCT / 100)
-    print(f"floor ${floor(s):,.2f} ({'daily: 97% of 00:00 balance' if daily >= static else 'static: start - 3%'}; static ${static:,.0f}, daily ${daily:,.2f}): "
+    mark = mark_equity(s, prices)
+    risk_pct = s.get("risk_pct") or DEFAULT_RISK_PCT
+    scalp_on = bool(s.get("scalp_book_enabled", SCALP_BOOK_ENABLED))
+    print(f"\nBreakout Turbo | start ${cfg.start_balance:,.0f} | mark equity ${mark:,.2f} (ledger ${s['equity']:,.2f}, "
+          f"{(s['equity'] / s['start_equity'] - 1) * 100:+.2f}%, "
+          f"target +{cfg.profit_target_pct:.0f}% = ${cfg.profit_target_equity:,.0f}; "
+          f"fractional risk {risk_pct}% of start; scalps {'ON' if scalp_on else 'QUARANTINED'})")
+    static = cfg.static_floor
+    daily_ref = day_start_balance(s)
+    daily = daily_ref * (1 - cfg.daily_loss_pct / 100)
+    fl = floor(s, prices=prices)
+    room = mark - fl
+    print(f"floor ${fl:,.2f} ({'daily: 97% of 00:30 UTC equity' if daily >= static else 'static: start - 3% (never trails)'}; "
+          f"static ${static:,.0f}, daily ${daily:,.2f} from reset bal ${daily_ref:,.2f}): "
           f"room ${room:,.2f} | open+pending risk ${open_risk(s):,.2f} "
-          + (f"(FULL PORT {LEVERAGE:g}x: ${s['equity'] * LEVERAGE:,.0f} per trade, one at a time, no risk cap)" if FULL_PORT
-             else f"(cap ${room / 2:,.2f})")
-          + ("   *** ACCOUNT FAILED ***" if room <= 0 else ""))
+          f"(max {cfg.max_room_fraction_per_trade:.0%} of room/trade; aggregate ≤{cfg.max_aggregate_room_fraction:.0%}; "
+          f"circuit @ -{cfg.daily_circuit_breaker_pct}% daily)"
+          + ("   *** ACCOUNT FAILED ***" if mark <= fl or s.get("account_failed") else "")
+          + ("   *** CHALLENGE PASSED — halt new risk ***" if mark >= cfg.profit_target_equity or s.get("challenge_passed") else ""))
     print("open positions:" if s["positions"] else "open positions: none")
     for p in s["positions"]:
         side = 1 if p["side"] == "long" else -1
@@ -434,21 +810,30 @@ def main():
     a.add_argument("--tf", choices=["5m", "15m", "1h", "4h"], default="4h", help="candle for close_above/close_below")
     a.add_argument("--symbol", default="BTCUSDT", type=str.upper, choices=SYMBOLS)
     a.add_argument("--book", choices=["swing", "scalp"], default="swing")
-    a.add_argument("--risk-pct", type=float, help="size by %% risk instead of notional (overrides --notional)")
-    a.add_argument("--notional", type=float, help=f"position size in USD (default {NOTIONAL:,.0f}); risk = notional x stop distance")
+    a.add_argument("--risk-pct", type=float, help="%% of starting balance risked (default 1.0; band 0.75–1.0)")
+    a.add_argument("--notional", type=float, help="DEPRECATED — ignored; size is stop-based fractional risk")
     a.add_argument("--level", type=float)
     a.add_argument("--stop", required=True, help="price, or low_since:ISO / high_since:ISO")
     a.add_argument("--target", type=float)
     a.add_argument("--target-r", type=float, help="TP1 in R: 50%% closes there, stop to breakeven, the rest trails 1R")
-    a.add_argument("--fixed-target", action="store_true", help="close everything at the target (no TP1/trail)")
+    a.add_argument("--fixed-target", action="store_true",
+                   help="fixed SL/TP (default for meta-gated trades so payoffs match triple-barrier labels)")
+    a.add_argument("--tp1-trail", action="store_true",
+                   help="opt-in TP1+trail (WARNING: p_win was trained on fixed barriers)")
     a.add_argument("--expires")
-    a.add_argument("--conf", type=float, help="decision score in %% (lessons rule 23): indicators + evidence - violations")
+    a.add_argument("--p-win", type=float,
+                   help="calibrated win probability; if omitted, score from BREAKOUT_META_MODEL artifact")
+    a.add_argument("--expectancy-r", type=float, help="advisory only; never raises computed E[R_net]")
+    a.add_argument("--conf", type=float, help="DEPRECATED Rule-23 vote%% — ignored for gating")
+    a.add_argument("--external-signal", action="store_true", help="mark as third-party/social idea (always refused)")
+    a.add_argument("--allow-scalp", action="store_true", help="override scalp quarantine (research only)")
+    a.add_argument("--research", action="store_true", help="relax require_p_win for offline research")
     a.add_argument("--oco")
-    a.add_argument("--max-hold-h", type=int, help="default 168 swing, 24 scalp")
+    a.add_argument("--max-hold-h", type=int, help="default 120 meta/swing, 24 scalp")
     a.add_argument("--note", default="")
     a.add_argument("--arm-trigger", choices=["close_above", "close_below"], help="order only arms after this 4h close")
     a.add_argument("--arm-level", type=float)
-    a.add_argument("--tag", type=float, help="rule 27: the close trigger only counts after price first trades this level (low <= tag for longs, high >= tag for shorts)")
+    a.add_argument("--tag", type=float, help="rule 27: the close trigger only counts after price first trades this level")
     a.add_argument("--created", help="ISO time the order counts from (default now)")
     c = sub.add_parser("cancel")
     c.add_argument("id")
@@ -467,10 +852,13 @@ def main():
     sh.add_argument("--stop", type=float, required=True)
     sh.add_argument("--target", type=float, required=True)
     sh.add_argument("--why", required=True, help="why it was skipped")
+    sh.add_argument("--p-win", type=float, help="calibrated p_win at skip time (shadow audit)")
+    sh.add_argument("--expectancy-r", type=float, help="counterfactual E[R_net] at skip time")
     sh.add_argument("--max-hold-h", type=float, default=24, help="time exit, hours: 24 for scalps, the plan's hold (168) for swings")
     sh.add_argument("--limit", action="store_true", help="the plan was a resting limit: it only counts once price trades at --entry")
-    na = sub.add_parser("new-account", help="archive a failed (or finished) account and start a fresh $10,000 one")
+    na = sub.add_parser("new-account", help="archive a failed (or finished) account and start a fresh Breakout Turbo account")
     na.add_argument("--why", required=True)
+    na.add_argument("--start", type=float, default=10_000.0, help="starting balance for the new Turbo account")
     j = sub.add_parser("journal", help="append an entry (heading with UTC time + price is added)")
     j.add_argument("text", help="entry body; literal \\n becomes a newline")
     args = ap.parse_args()
@@ -482,55 +870,104 @@ def main():
             sys.exit(f"id {args.id} already used")
         if not (args.target or args.target_r):
             sys.exit("give --target or --target-r")
-        room = s["equity"] - floor(s)
-        full_port = FULL_PORT and not args.risk_pct and not args.notional
-        notional = None if args.risk_pct else (args.notional or (s["equity"] * LEVERAGE if full_port else NOTIONAL))
+        if args.notional:
+            print("WARNING: --notional is deprecated under Breakout Turbo fractional risk; ignored")
+        if args.conf is not None and args.p_win is None:
+            print("WARNING: --conf (Rule-23 vote%) is retired; use calibrated --p-win / meta-model score")
+        # --allow-scalp is scoped to this command/order only — do NOT persist into state.json
+        if args.book == "scalp" and not (args.allow_scalp or s.get("scalp_book_enabled") or SCALP_BOOK_ENABLED):
+            sys.exit("refused: scalp book is quarantined on Breakout Turbo (audit: -0.42R avg). "
+                     "Use swing + calibrated p_win, or pass --allow-scalp for research-only overrides")
+        if args.external_signal:
+            sys.exit("refused: Breakout prohibits copying third-party / social-media trade ideas")
+        prices = fetch_mark_prices(s, extra_symbols=[args.symbol])
+        persist_daily_reset(s, prices, events=events)
+        charge_daily_swap(s, events=events)
+        allow_scalp = bool(args.allow_scalp or s.get("scalp_book_enabled") or SCALP_BOOK_ENABLED)
+        eng = risk_engine_for_account(s, allow_scalp=allow_scalp)
+        st = account_state_from_desk(s, prices=prices, allow_scalp=allow_scalp)
+        if st.account_failed:
+            s["account_failed"] = True
+            save(s)
+            sys.exit("refused: equity is at or below the Breakout Turbo floor (account failed: run new-account)")
+        if st.challenge_passed:
+            s["challenge_passed"] = True
+            save(s)
+            sys.exit("refused: +9% profit target hit — halt new risk (challenge passed)")
+        risk_pct = args.risk_pct or (SCALP_RISK if args.book == "scalp" else (s.get("risk_pct") or DEFAULT_RISK_PCT))
+        p_win = args.p_win
+        # Caller --expectancy-r is advisory only; never pass a scorer-invented EV that min()-caps real stops
+        expectancy_r = args.expectancy_r
+        # Auto-score from trained artifact when --p-win omitted (live/paper default)
+        if p_win is None and not args.research:
+            scored = try_score_live(args.symbol, args.side, prices[args.symbol])
+            if scored is not None:
+                p_win = scored["p_win"]
+                events.append(f"SCORE {args.symbol}: p_win={p_win:.3f} from {META_MODEL_PATH.name}")
+            else:
+                sys.exit("refused: calibrated p_win required — pass --p-win or train/score a meta-model "
+                         f"at {META_MODEL_PATH} (or set BREAKOUT_META_MODEL). Use --research to bypass.")
         stop_num = float(args.stop) if args.stop.replace(".", "", 1).isdigit() else None
-        ref = args.level or (price_now(args.symbol) if args.trigger == "market" else None)
-        if notional and stop_num and ref:
-            new_risk = notional * abs(ref - stop_num) / ref * 1.2
-        else:
-            new_risk = s["equity"] * (args.risk_pct or (SCALP_RISK if args.book == "scalp" else s["risk_pct"])) / 100 * 1.2
-        if room <= 0:
-            sys.exit("refused: equity is at or below the max-drawdown / daily-loss floor (account failed: run new-account)")
-        if full_port and (s["positions"] or s["orders"]):
-            sys.exit("refused: full-port mode trades one position at a time; cancel the pending order or wait for the open one to close")
-        if full_port and new_risk / 1.2 + FEE * 2 * notional > room:
-            print(f"WARNING: full port ${notional:,.0f} with this stop risks ~${new_risk / 1.2 + FEE * 2 * notional:,.0f} incl. fees, "
-                  f"more than the ${room:,.0f} room: a stop-out FAILS this account (user accepts this in full-port mode)")
-        if not full_port and open_risk(s) + new_risk > room / 2:
-            sys.exit(f"refused: open+pending risk ${open_risk(s):,.0f} + this ${new_risk:,.0f} would exceed half the room "
-                     f"above the drawdown floor (${room / 2:,.0f}); cancel something or size down with --risk-pct")
+        ref = args.level or (prices[args.symbol] if args.trigger == "market" else None)
+        if stop_num and ref:
+            pre = eng.evaluate(
+                st,
+                TradeProposal(
+                    symbol=args.symbol,
+                    side=args.side,
+                    entry=ref,
+                    stop=stop_num,
+                    target=args.target,
+                    target_r=args.target_r or 2.0,
+                    book=args.book,
+                    risk_pct=risk_pct,
+                    p_win=p_win,
+                    expectancy_r=expectancy_r,  # explicit --expectancy-r only; never from try_score_live
+                    is_external_signal=False,
+                    is_crypto=args.symbol != "XAUUSDT",
+                    max_hold_h=float(args.max_hold_h or (24 if args.book == "scalp" else 120)),
+                    require_p_win=False if args.research else None,
+                ),
+            )
+            if not pre.allowed:
+                sys.exit(f"refused by PropRiskEngine: {pre.message}")
         if args.book == "scalp":
             if not args.note:
                 sys.exit("a scalp needs --note: the thesis and what invalidates it")
-            if sum(p.get("book") == "scalp" for p in s["positions"]) >= MAX_OPEN:  # the scalp book cap; swings are capped by risk
+            if sum(p.get("book") == "scalp" for p in s["positions"]) >= MAX_OPEN:
                 sys.exit(f"refused: already {MAX_OPEN} open scalps")
-            day0 = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000
-            lost = -sum(x["pnl"] for x in s["closed"] if x.get("book") == "scalp" and x["closed_ms"] >= day0)
-            if lost >= s["equity"] * SCALP_DAY_STOP / 100:
-                sys.exit(f"refused: scalp book is down ${lost:,.0f} today (limit {SCALP_DAY_STOP}%); no new scalps until 00:00 UTC")
         stop = float(args.stop) if args.stop.replace(".", "", 1).isdigit() else args.stop
+        # Meta path → fixed barriers by default; --tp1-trail is explicit opt-in
+        if args.tp1_trail and not args.fixed_target:
+            print("WARNING: --tp1-trail opt-in — p_win was trained on fixed triple-barrier labels")
+            manage = "tp1_trail"
+        elif args.fixed_target or p_win is not None:
+            manage = "fixed"
+        else:
+            manage = "tp1_trail"
         o = {"id": args.id, "symbol": args.symbol, "book": args.book, "side": args.side, "trigger": args.trigger,
              "tf": args.tf, "level": args.level, "stop": stop, "target": args.target, "target_r": args.target_r,
-             "manage": "fixed" if args.fixed_target else "tp1_trail",
-             "oco": args.oco, "note": args.note, "conf": args.conf,
-             "risk_pct": args.risk_pct or (SCALP_RISK if args.book == "scalp" else None),
-             "notional": notional, "full_port": full_port,
-             "max_hold_h": args.max_hold_h or (24 if args.book == "scalp" else 168),
+             "manage": manage,
+             "oco": args.oco, "note": args.note, "conf": args.conf, "p_win": p_win,
+             "expectancy_r": expectancy_r, "external_signal": False,
+             "allow_scalp": allow_scalp, "research": bool(args.research),
+             "risk_pct": risk_pct, "notional": None, "full_port": False,
+             "max_hold_h": args.max_hold_h or (24 if args.book == "scalp" else 120),
              "created_ms": parse_time(args.created) if args.created else time.time() * 1000,
              "arm": {"trigger": args.arm_trigger, "level": args.arm_level} if args.arm_trigger else None,
              "tag": args.tag,
              "expires_ms": parse_time(args.expires) if args.expires else
-                           (time.time() * 1000 + 2 * 3600e3 if args.book == "scalp" and args.trigger != "market" else None)}  # lessons rule 12: every scalp order goes stale
+                           (time.time() * 1000 + 2 * 3600e3 if args.book == "scalp" and args.trigger != "market" else None)}
         if args.trigger == "market":
-            open_position(s, o, price_now(args.symbol), time.time() * 1000, events)
+            open_position(s, o, prices[args.symbol], time.time() * 1000, events, prices=prices)
         else:
             if args.level is None:
                 sys.exit("--level required for close_above / close_below / limit")
             s["orders"].append(o)
             events.append(f"PLACED {o['id']} [{o['book']}] {o['symbol']} {o['side'].upper()} on "
-                          f"{'limit' if o['trigger'] == 'limit' else o['tf'] + ' ' + o['trigger']} {px(o['level'])}")
+                          f"{'limit' if o['trigger'] == 'limit' else o['tf'] + ' ' + o['trigger']} {px(o['level'])}"
+                          + (f" | p_win {p_win:.3f}" if p_win is not None else "")
+                          + f" | manage={manage}")
     elif args.cmd == "cancel":
         before = len(s["orders"])
         s["orders"] = [o for o in s["orders"] if o["id"] != args.id]
@@ -564,8 +1001,9 @@ def main():
         s.setdefault("shadow", []).append({"id": args.id, "symbol": args.symbol, "side": args.side, "entry": args.entry,
                                            "at_ms": parse_time(args.at), "stop": args.stop, "target": args.target,
                                            "why": args.why, "result": None, "R": None, "max_hold_h": args.max_hold_h,
-                                           "limit": args.limit})
-        events.append(f"SHADOW logged {args.id}: {args.side} {args.symbol} @ {px(args.entry)} ({args.why})")
+                                           "limit": args.limit, "p_win": args.p_win, "expectancy_r": args.expectancy_r})
+        events.append(f"SHADOW logged {args.id}: {args.side} {args.symbol} @ {px(args.entry)} "
+                      f"p_win={args.p_win} ({args.why})")
     elif args.cmd == "new-account":
         if s["positions"]:
             sys.exit("refused: close the open position first")
@@ -574,8 +1012,11 @@ def main():
         n = len(list(arch.glob("account_*.json"))) + 1
         s["ended_ms"], s["ended_why"] = time.time() * 1000, args.why
         (arch / f"account_{n}.json").write_text(json.dumps(s, indent=2))
-        events.append(f"NEW ACCOUNT: account {n} archived at ${s['equity']:,.2f} ({args.why}); fresh $10,000 account started")
-        s = {"start_equity": 10000.0, "equity": 10000.0, "risk_pct": 0.5, "orders": [], "positions": [], "closed": [],
+        start = float(args.start)
+        events.append(f"NEW ACCOUNT: account {n} archived at ${s['equity']:,.2f} ({args.why}); "
+                      f"fresh Breakout Turbo ${start:,.0f} account started")
+        s = {"start_equity": start, "equity": start, "risk_pct": DEFAULT_RISK_PCT, "firm": "breakout_turbo",
+             "orders": [], "positions": [], "closed": [],
              "shadow": [], "account_no": n + 1, "started_ms": time.time() * 1000}
     elif args.cmd == "journal":
         body = args.text.replace("\\n", "\n").strip()
