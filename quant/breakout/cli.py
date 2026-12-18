@@ -41,7 +41,7 @@ from .features import META_FEATURES, build_features_from_ohlcv, side_align
 from .labels import label_y_hit_tp, triple_barrier_from_frame
 from .model import CalibratedMetaModel, MetaModelArtifact, score_probabilities
 from .risk import AccountState, OpenPosition, PropRiskEngine, TradeProposal
-from .setups import is_confluence_trend_setup, select_confluence_trend_indices
+from .setups import is_confluence_trend_setup, model_requires_setup, select_confluence_trend_indices
 
 
 def _cfg_from_args(args) -> BreakoutTurboConfig:
@@ -570,6 +570,12 @@ def cmd_score(args) -> int:
     return 0
 
 
+def _model_path(args) -> Path:
+    if getattr(args, "model", None):
+        return Path(args.model)
+    return Path(__file__).resolve().parent / "models" / "meta_logistic.json"
+
+
 def cmd_shadow_decide(args) -> int:
     cfg = _cfg_from_args(args)
     eng = DecisionEngine(cfg)
@@ -580,16 +586,18 @@ def cmd_shadow_decide(args) -> int:
     )
     p_win = args.p_win
     setup_active = None
+    X_setup = None
     # Same closed-bar predicate as build-events, whenever OHLCV is available.
     if args.ohlcv:
         t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(Path(args.ohlcv))
         X_setup = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
         setup_active = _setup_active_value(X_setup.iloc[-1], args.side)
+    model_path = _model_path(args)
+    art = MetaModelArtifact.load(model_path) if model_path.exists() else None
+    setup_required = bool(art is not None and model_requires_setup(art))
     # Default: score from trained artifact when --p-win omitted
     if p_win is None:
-        model_path = Path(args.model) if args.model else Path(__file__).resolve().parent / "models" / "meta_logistic.json"
-        if model_path.exists() and args.ohlcv:
-            art = MetaModelArtifact.load(model_path)
+        if art is not None and X_setup is not None:
             model = CalibratedMetaModel.from_artifact(art)
             side_i = 1 if args.side == "long" else -1
             Xs = side_align(X_setup, np.full(len(X_setup), side_i))
@@ -611,6 +619,30 @@ def cmd_shadow_decide(args) -> int:
                   "(or --research/--shadow for testing)", file=sys.stderr)
             return 1
 
+    # Setup-conditioned models may not approve an off-setup bar. An explicit
+    # --p-win does not bypass this; --allow-off-setup is the discretionary override.
+    if setup_required and setup_active is False and not bool(getattr(args, "allow_off_setup", False)):
+        reason = (
+            "setup_active is false for this setup-conditioned model. "
+            "Pass --allow-off-setup for a discretionary override."
+        )
+        print(json.dumps({
+            "take": False,
+            "reason": reason,
+            "p_win": None if p_win is None else float(p_win),
+            "symbol": args.symbol.upper(),
+            "side": args.side,
+            "entry": float(args.entry),
+            "stop": float(args.stop),
+            "target_r": float(args.target_r),
+            "setup_active": False,
+            "setup_required": True,
+            "shadow": True,
+            "qty": 0.0,
+        }, indent=2))
+        print(f"refused: {reason}", file=sys.stderr)
+        return 1
+
     cand = CandidateTrade(
         symbol=args.symbol.upper(),
         side=args.side,
@@ -628,6 +660,7 @@ def cmd_shadow_decide(args) -> int:
     d = eng.decide(state, cand)
     record = d.to_shadow_record()
     record["setup_active"] = setup_active
+    record["setup_required"] = setup_required
     if d.take:
         record["take"] = True
         record["qty"] = d.risk.qty if d.risk else 0
@@ -713,6 +746,8 @@ def main(argv=None) -> int:
     s.add_argument("--research", action="store_true")
     s.add_argument("--shadow", action="store_true")
     s.add_argument("--allow-scalp", action="store_true")
+    s.add_argument("--allow-off-setup", action="store_true",
+                   help="discretionary override: approve a setup-conditioned model when setup_active is false")
     s.add_argument("--start", type=float, default=10_000)
     s.add_argument("--equity", type=float, default=None)
     s.add_argument("--ticket-dir", default=None)

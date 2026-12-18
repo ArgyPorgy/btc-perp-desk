@@ -118,5 +118,6 @@
   "base_rate": 0.32354141166870665,
   "C": 0.002,
   "train_n": 2451,
-  "notes": "setup=confluence_trend(|S|>=5, 0.30<=s_rng48<=0.85, er48>=0.20, min_gap=12h); labels=stop2.0_rr2.0_h72; C=0.002 calib=none; purged WF OOS n=2282 brier=0.21899 skill=+0.337% ece=0.0240 auc=0.5391 R(E>0.05)=+0.2681 (n=167)"
+  "setup": "confluence_trend",
+  "notes": "setup=confluence_trend(|S|>=5, 0.30<=s_rng48<=0.85, er48>=0.20, min_gap=12h); labels=stop2.0_rr2.0_h72; C=0.002 calib=none; purged WF OOS n=2282 brier=0.21899 skill=+0.337% ece=0.0204 auc=0.5391 R(E>0.05)=+0.2681 (n=167)"
 }

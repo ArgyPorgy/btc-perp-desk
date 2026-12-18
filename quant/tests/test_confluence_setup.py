@@ -304,6 +304,8 @@ def test_shipped_candidate_artifact_matches_schema():
     assert art.platt_a == pytest.approx(1.0)
     assert art.platt_b == pytest.approx(0.0)
     assert art.train_n == 2451
+    assert art.setup == "confluence_trend"
+    assert "ece=0.0204" in art.notes
     assert model_requires_setup(art)
     model = CalibratedMetaModel.from_artifact(art)
     p = model.predict_proba(np.asarray(art.scaler_mean, dtype=float))
@@ -391,6 +393,46 @@ def test_try_score_live_setup_gate_and_funding(tmp_path, monkeypatch, capsys):
     assert "ETHUSDT" in err
     assert fallback["features"]["s_funding"] == pytest.approx(0.0)
     assert fallback["features"]["s_funding_z"] == pytest.approx(0.0)
+
+
+def test_shadow_decide_refuses_off_setup_unless_overridden(tmp_path, capsys):
+    """An explicit p_win must not approve an off-setup bar for a setup-conditioned model."""
+    n = 400
+    t0 = 1_704_067_200_000
+    t0 = t0 - (t0 % MS_HOUR)
+    t = t0 + np.arange(n) * MS_HOUR
+    c = np.full(n, 40_000.0)
+    h = c * 1.0001
+    l = c * 0.9999
+    _write_ohlcv(tmp_path / "flat.csv", t, c, h, l, c, np.full(n, 100.0))
+    model = Path(__file__).resolve().parents[1] / "breakout" / "models" / "meta_logistic.json"
+    ticket_dir = tmp_path / "tickets"
+    ticket_dir.mkdir()
+    base = [
+        "shadow-decide",
+        "--side", "long",
+        "--entry", "100000",
+        "--stop", "97000",
+        "--p-win", "0.6",
+        "--ohlcv", str(tmp_path / "flat.csv"),
+        "--model", str(model),
+        "--ticket-dir", str(ticket_dir),
+    ]
+    rc = cli_main(base)
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 1
+    assert out["take"] is False
+    assert out["setup_active"] is False
+    assert out["setup_required"] is True
+    assert "setup_active is false" in out["reason"]
+    assert list(ticket_dir.iterdir()) == []
+
+    rc = cli_main(base + ["--allow-off-setup"])
+    out = json.loads(capsys.readouterr().out)
+    assert rc == 0
+    assert out["take"] is True
+    assert out["setup_active"] is False
+    assert list(ticket_dir.iterdir()) != []
 
 
 def test_off_setup_shadow_uses_swing_hold():
