@@ -22,7 +22,18 @@ if __name__ == "__main__" and __package__ is None:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     __package__ = "breakout"
 
-from .config import BreakoutTurboConfig, TURBO_10K, TURBO_25K
+from .config import (
+    DEFAULT_CALIBRATION,
+    DEFAULT_MAX_HOLD_H,
+    DEFAULT_MODEL_C,
+    DEFAULT_SETUP_MIN_GAP,
+    DEFAULT_SWING_HORIZON,
+    DEFAULT_SWING_RR,
+    DEFAULT_SWING_STOP_MULT,
+    BreakoutTurboConfig,
+    TURBO_10K,
+    TURBO_25K,
+)
 from .costs import CostModel, expectancy_net
 from .decide import CandidateTrade, DecisionEngine
 from .execution import ExecMode, PaperAdapter, TicketFileAdapter, execute_decision
@@ -30,6 +41,7 @@ from .features import META_FEATURES, build_features_from_ohlcv, side_align
 from .labels import label_y_hit_tp, triple_barrier_from_frame
 from .model import CalibratedMetaModel, MetaModelArtifact, score_probabilities
 from .risk import AccountState, OpenPosition, PropRiskEngine, TradeProposal
+from .setups import is_confluence_trend_setup, model_requires_setup, select_confluence_trend_indices
 
 
 def _cfg_from_args(args) -> BreakoutTurboConfig:
@@ -184,11 +196,23 @@ def cmd_dry_run(args) -> int:
     return 0
 
 
+def _setup_active_value(row, side: str):
+    """Shared predicate result, or None when the row lacks closed-bar setup columns."""
+    try:
+        return bool(is_confluence_trend_setup(row, side))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def cmd_build_events(args) -> int:
-    """OHLCV → features → side_align → triple_barrier → parquet/CSV events.
+    """OHLCV → features → setup filter → side_align → triple_barrier → events.
 
     Binary y = 1 iff TP is hit BEFORE stop AND before the vertical barrier;
     timeouts and stop-outs are y = 0 (conservative — p_win = P(hit TP)).
+
+    ``--setup confluence_trend`` (default) keeps only causal swing setups with
+    a greedy ``--min-gap`` per symbol. ``--setup stride`` keeps the old every
+    Nth-bar sampler for ablation.
     """
     import pandas as pd
 
@@ -198,19 +222,34 @@ def cmd_build_events(args) -> int:
         return 1
     t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(path)
     X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
-    # Event indices: bars with finite ATR after warmup, every `stride` bars
-    stride = int(args.stride)
     horizon = int(args.horizon)
     warm = max(200, horizon + 10)
-    idx = [i for i in range(warm, len(X) - horizon - 1, stride) if np.isfinite(X["atr"].iloc[i])]
+    end = len(X) - horizon - 1
+    setup = str(args.setup)
+    if setup == "confluence_trend":
+        idx_arr, side_arr = select_confluence_trend_indices(
+            X,
+            min_gap=int(args.min_gap),
+            side=args.side,
+            start=warm,
+            end=end,
+        )
+        idx = idx_arr.tolist()
+        sides = side_arr.astype(int)
+    elif setup == "stride":
+        # Ablation sampler: finite ATR after warmup, every `stride` bars
+        stride = int(args.stride)
+        idx = [i for i in range(warm, end, stride) if np.isfinite(X["atr"].iloc[i])]
+        if args.side == "auto":
+            sides = np.where(X["S"].iloc[idx].values >= 0, 1, -1).astype(int) if idx else np.zeros(0, dtype=int)
+        else:
+            sides = np.full(len(idx), 1 if args.side == "long" else -1, dtype=int)
+    else:
+        print(f"ERROR: unknown --setup {setup!r}", file=sys.stderr)
+        return 1
     if not idx:
         print("no event indices after warmup", file=sys.stderr)
         return 1
-    # Alternate long/short by absS sign (or force --side)
-    if args.side == "auto":
-        sides = np.where(X["S"].iloc[idx].values >= 0, 1, -1).astype(int)
-    else:
-        sides = np.full(len(idx), 1 if args.side == "long" else -1, dtype=int)
 
     costs = CostModel.from_config(BreakoutTurboConfig())
     lab = triple_barrier_from_frame(
@@ -241,6 +280,7 @@ def cmd_build_events(args) -> int:
     events["hit_tp"] = lab["hit_tp"].values.astype(int)
     events["y"] = y
     events["side"] = sides
+    events["setup"] = setup
 
     # Fail loudly if required META_FEATURES missing
     missing = [c for c in META_FEATURES if c not in events.columns]
@@ -258,6 +298,11 @@ def cmd_build_events(args) -> int:
         "saved": str(out),
         "n_events": int(len(events)),
         "y_rate": float(np.nanmean(y)),
+        "setup": setup,
+        "min_gap": int(args.min_gap) if setup == "confluence_trend" else None,
+        "stop_mult": float(args.stop_mult),
+        "rr": float(args.rr),
+        "horizon": horizon,
         "timeout_as_y0": True,
         "note": "y=1 iff TP before stop and before vertical barrier; timeouts are y=0",
         "features": META_FEATURES,
@@ -266,14 +311,20 @@ def cmd_build_events(args) -> int:
 
 
 def cmd_train(args) -> int:
-    """Purged walk-forward train: Platt on purged calib split; Brier/ECE/AUC on OOS test only."""
+    """Purged walk-forward L2 logistic. Brier/ECE/AUC are computed on OOS test only.
+
+    ``--calibration none`` (default) fits each fold on ``train_idx ∪ calib_idx``,
+    both still strictly purged and embargoed against ``test_idx``, and writes one
+    final artifact fit on every cleaned row. ``platt`` / ``isotonic`` keep the
+    calibrator on the purged calib slice and never refit it on the test block.
+    """
     path = Path(args.events)
     if not path.exists():
         print(f"events file not found: {path}", file=sys.stderr)
         return 1
     import pandas as pd
 
-    from .cv import assert_no_label_leakage, quarterly_walk_forward
+    from .cv import assert_no_label_leakage, fit_indices_for_fold, quarterly_walk_forward
 
     if path.suffix == ".parquet":
         E = pd.read_parquet(path)
@@ -357,20 +408,33 @@ def cmd_train(args) -> int:
             )
         ]
 
+    calibration = str(args.calibration)
+    embargo_ms = int(embargo_h * 3_600_000)
     oos_y, oos_p = [], []
     last_model = None
     for fold in folds:
-        assert_no_label_leakage(
-            fold.train_idx, fold.test_idx, start_ms, end_ms, embargo_ms=int(embargo_h * 3_600_000)
-        )
-        if len(fold.train_idx) < 30 or len(fold.test_idx) < 1:
+        fit_idx = fit_indices_for_fold(fold, calibration=calibration)
+        # The rows actually fit — train ∪ calib when calibration is none — stay
+        # strictly purged and embargoed against this fold's test block.
+        assert_no_label_leakage(fit_idx, fold.test_idx, start_ms, end_ms, embargo_ms=embargo_ms)
+        if calibration != "none" and len(fold.calib_idx):
+            assert_no_label_leakage(
+                fold.calib_idx, fold.test_idx, start_ms, end_ms, embargo_ms=embargo_ms
+            )
+        if len(fit_idx) < 30 or len(fold.test_idx) < 1:
             continue
-        model = CalibratedMetaModel(C=float(args.C), calibration="platt", feature_names=META_FEATURES)
-        X_tr, y_tr = X_all[fold.train_idx], y_all[fold.train_idx]
-        X_ca = X_all[fold.calib_idx] if len(fold.calib_idx) else None
-        y_ca = y_all[fold.calib_idx] if len(fold.calib_idx) else None
-        # Platt calibration strictly on purged calib split (never on test)
-        model.fit(X_tr, y_tr, X_ca, y_ca)
+        model = CalibratedMetaModel(C=float(args.C), calibration=calibration, feature_names=META_FEATURES)
+        if calibration == "none":
+            model.fit(X_all[fit_idx], y_all[fit_idx])
+        else:
+            # Calibrator sees only the purged calib slice, never the test block.
+            ca = fold.calib_idx
+            model.fit(
+                X_all[fit_idx],
+                y_all[fit_idx],
+                X_all[ca] if len(ca) else None,
+                y_all[ca] if len(ca) else None,
+            )
         p_te = model.predict_proba(X_all[fold.test_idx])
         oos_y.append(y_all[fold.test_idx])
         oos_p.append(p_te)
@@ -385,24 +449,36 @@ def cmd_train(args) -> int:
     # Brier / ECE / AUC strictly on out-of-fold test blocks (never calib)
     rep = score_probabilities(y_oos, p_oos)
 
-    # Refit final artifact: train purged vs calib_start - embargo; Platt on holdout calib
-    final = CalibratedMetaModel(C=float(args.C), calibration="platt", feature_names=META_FEATURES)
+    setup_name = ""
+    if "setup" in E.columns:
+        modes = [str(v) for v in pd.unique(E["setup"].dropna())]
+        if len(modes) == 1:
+            setup_name = modes[0]
+
+    # One final fit. calibration=none uses every cleaned row (OOS metrics above
+    # already came from purged folds). platt/isotonic keep a purged calib tail.
+    final = CalibratedMetaModel(C=float(args.C), calibration=calibration, feature_names=META_FEATURES)
     n = len(E)
-    cut = int(n * 0.75)
-    embargo_ms = int(embargo_h * 3_600_000)
-    if cut < n:
-        calib_start = int(start_ms[cut])
-        fit_idx = np.arange(0, cut)
-        fit_idx = fit_idx[end_ms[fit_idx] < calib_start - embargo_ms]
-        calib_idx = np.arange(cut, n)
-        if len(fit_idx) < 30:
-            fit_idx = np.arange(0, max(30, cut // 2))
-        final.fit(X_all[fit_idx], y_all[fit_idx], X_all[calib_idx], y_all[calib_idx])
-    else:
+    if calibration == "none":
         final.fit(X_all, y_all)
+    else:
+        cut = int(n * 0.75)
+        if cut < n:
+            calib_start = int(start_ms[cut])
+            fit_idx = np.arange(0, cut)
+            fit_idx = fit_idx[end_ms[fit_idx] < calib_start - embargo_ms]
+            calib_idx = np.arange(cut, n)
+            if len(fit_idx) < 30:
+                fit_idx = np.arange(0, max(30, cut // 2))
+            final.fit(X_all[fit_idx], y_all[fit_idx], X_all[calib_idx], y_all[calib_idx])
+        else:
+            final.fit(X_all, y_all)
     art = final.to_artifact()
+    art.setup = setup_name
+    setup_note = f"setup={setup_name}; " if setup_name else ""
     art.notes = (
-        f"purged WF OOS brier={rep.brier:.4f} auc={rep.auc:.4f} ece={rep.ece:.4f}; "
+        f"{setup_note}purged WF OOS brier={rep.brier:.4f} auc={rep.auc:.4f} ece={rep.ece:.4f}; "
+        f"C={float(args.C)} calibration={calibration}; "
         "y=1 iff TP before stop/time; vote-% retired"
     )
     out = Path(args.out)
@@ -434,10 +510,12 @@ def cmd_score(args) -> int:
         return 1
     art = MetaModelArtifact.load(model_path)
     model = CalibratedMetaModel.from_artifact(art)
+    setup_active = None
 
     if args.ohlcv:
         t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(Path(args.ohlcv))
         X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
+        setup_active = _setup_active_value(X.iloc[-1], args.side)
         side_i = 1 if args.side == "long" else -1
         Xs = side_align(X, np.full(len(X), side_i))
         for col in art.feature_names:
@@ -459,6 +537,7 @@ def cmd_score(args) -> int:
         if missing:
             print(f"ERROR: missing feature columns: {missing}", file=sys.stderr)
             return 1
+        setup_active = _setup_active_value(feat, args.side)
         row = np.array([[float(feat[c]) for c in art.feature_names]], dtype=float)
         p = float(model.predict_proba(row)[0])
         entry = float(args.entry or 100_000)
@@ -484,10 +563,17 @@ def cmd_score(args) -> int:
         "side": args.side,
         "model": str(model_path),
         "train_n": art.train_n,
+        "setup_active": setup_active,
         "y_definition": "y=1 iff TP before stop and before vertical barrier; timeouts are y=0",
     }
     print(json.dumps(out, indent=2))
     return 0
+
+
+def _model_path(args) -> Path:
+    if getattr(args, "model", None):
+        return Path(args.model)
+    return Path(__file__).resolve().parent / "models" / "meta_logistic.json"
 
 
 def cmd_shadow_decide(args) -> int:
@@ -499,30 +585,22 @@ def cmd_shadow_decide(args) -> int:
         balance_at_daily_reset=float(args.equity or cfg.start_balance),
     )
     p_win = args.p_win
+    setup_active = None
+    X_setup = None
+    # Same closed-bar predicate as build-events, whenever OHLCV is available.
+    if args.ohlcv:
+        t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(Path(args.ohlcv))
+        X_setup = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
+        setup_active = _setup_active_value(X_setup.iloc[-1], args.side)
+    model_path = _model_path(args)
+    art = MetaModelArtifact.load(model_path) if model_path.exists() else None
+    setup_required = bool(art is not None and model_requires_setup(art))
     # Default: score from trained artifact when --p-win omitted
     if p_win is None:
-        model_path = Path(args.model) if args.model else Path(__file__).resolve().parent / "models" / "meta_logistic.json"
-        if model_path.exists() and args.ohlcv:
-            # Reuse score path
-            ns = argparse.Namespace(
-                model=str(model_path),
-                ohlcv=args.ohlcv,
-                side=args.side,
-                entry=args.entry,
-                stop=args.stop,
-                target_r=args.target_r,
-                max_hold_h=120,
-                start=cfg.start_balance,
-                slippage=cfg.slippage_per_side,
-                features_json=None,
-            )
-            # Inline score
-            art = MetaModelArtifact.load(model_path)
+        if art is not None and X_setup is not None:
             model = CalibratedMetaModel.from_artifact(art)
-            t, o, h, l, c, v, tbv, ft, fr = _load_ohlcv(Path(args.ohlcv))
-            X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
             side_i = 1 if args.side == "long" else -1
-            Xs = side_align(X, np.full(len(X), side_i))
+            Xs = side_align(X_setup, np.full(len(X_setup), side_i))
             # Fill ONLY funding NaNs; fail loudly on any other NaN/inf (match cmd_score)
             for col in art.feature_names:
                 if "funding" in col and col in Xs.columns:
@@ -541,6 +619,30 @@ def cmd_shadow_decide(args) -> int:
                   "(or --research/--shadow for testing)", file=sys.stderr)
             return 1
 
+    # Setup-conditioned models may not approve an off-setup bar. An explicit
+    # --p-win does not bypass this; --allow-off-setup is the discretionary override.
+    if setup_required and setup_active is False and not bool(getattr(args, "allow_off_setup", False)):
+        reason = (
+            "setup_active is false for this setup-conditioned model. "
+            "Pass --allow-off-setup for a discretionary override."
+        )
+        print(json.dumps({
+            "take": False,
+            "reason": reason,
+            "p_win": None if p_win is None else float(p_win),
+            "symbol": args.symbol.upper(),
+            "side": args.side,
+            "entry": float(args.entry),
+            "stop": float(args.stop),
+            "target_r": float(args.target_r),
+            "setup_active": False,
+            "setup_required": True,
+            "shadow": True,
+            "qty": 0.0,
+        }, indent=2))
+        print(f"refused: {reason}", file=sys.stderr)
+        return 1
+
     cand = CandidateTrade(
         symbol=args.symbol.upper(),
         side=args.side,
@@ -553,14 +655,17 @@ def cmd_shadow_decide(args) -> int:
         note=args.note or "",
         is_external_signal=bool(args.external),
         require_p_win=False if (args.research or args.shadow) else None,
+        max_hold_h=float(DEFAULT_MAX_HOLD_H),
     )
     d = eng.decide(state, cand)
-    print(json.dumps(d.to_shadow_record() if not d.take else {
-        **d.to_shadow_record(),
-        "take": True,
-        "qty": d.risk.qty if d.risk else 0,
-        "notional": d.risk.notional if d.risk else 0,
-    }, indent=2))
+    record = d.to_shadow_record()
+    record["setup_active"] = setup_active
+    record["setup_required"] = setup_required
+    if d.take:
+        record["take"] = True
+        record["qty"] = d.risk.qty if d.risk else 0
+        record["notional"] = d.risk.notional if d.risk else 0
+    print(json.dumps(record, indent=2))
     # Never emit a live/paper ticket under --shadow / --research (even with --ticket-dir)
     if d.take and args.ticket_dir and not (args.shadow or args.research):
         from .execution import decision_to_ticket
@@ -589,18 +694,24 @@ def main(argv=None) -> int:
     be = sub.add_parser("build-events", help="OHLCV → features → triple-barrier events (y=1 iff TP first)")
     be.add_argument("--ohlcv", required=True)
     be.add_argument("--out", default="events.parquet")
-    be.add_argument("--horizon", type=int, default=48)
-    be.add_argument("--stride", type=int, default=12)
-    be.add_argument("--stop-mult", type=float, default=1.5)
-    be.add_argument("--rr", type=float, default=2.0)
+    be.add_argument("--setup", choices=["confluence_trend", "stride"], default="confluence_trend",
+                    help="confluence_trend: causal swing setups (default); stride: every Nth bar ablation")
+    be.add_argument("--min-gap", type=int, default=DEFAULT_SETUP_MIN_GAP,
+                    help="minimum bars between confluence_trend events on one symbol")
+    be.add_argument("--horizon", type=int, default=DEFAULT_SWING_HORIZON)
+    be.add_argument("--stride", type=int, default=12, help="bar stride when --setup stride")
+    be.add_argument("--stop-mult", type=float, default=DEFAULT_SWING_STOP_MULT)
+    be.add_argument("--rr", type=float, default=DEFAULT_SWING_RR)
     be.add_argument("--bar-hours", type=float, default=1.0)
     be.add_argument("--side", choices=["auto", "long", "short"], default="auto")
     be.set_defaults(func=cmd_build_events)
 
-    t = sub.add_parser("train", help="purged walk-forward L2 logistic + Platt; OOS Brier/ECE/AUC")
+    t = sub.add_parser("train", help="purged walk-forward L2 logistic; OOS Brier/ECE/AUC")
     t.add_argument("--events", required=True)
     t.add_argument("--out", default="quant/breakout/models/meta_logistic.json")
-    t.add_argument("--C", type=float, default=0.05)
+    t.add_argument("--C", type=float, default=DEFAULT_MODEL_C)
+    t.add_argument("--calibration", choices=["none", "platt", "isotonic"], default=DEFAULT_CALIBRATION,
+                   help="none fits train∪calib by log-loss; platt/isotonic calibrate on the purged calib slice")
     t.add_argument("--embargo-hours", type=float, default=24.0)
     t.add_argument("--calib-frac", type=float, default=0.25)
     t.add_argument("--min-test", type=int, default=5)
@@ -614,7 +725,7 @@ def main(argv=None) -> int:
     sc.add_argument("--entry", type=float, default=None)
     sc.add_argument("--stop", type=float, default=None)
     sc.add_argument("--target-r", type=float, default=2.0)
-    sc.add_argument("--max-hold-h", type=float, default=120.0)
+    sc.add_argument("--max-hold-h", type=float, default=DEFAULT_MAX_HOLD_H)
     sc.add_argument("--start", type=float, default=10_000)
     sc.add_argument("--slippage", type=float, default=0.0002)
     sc.set_defaults(func=cmd_score)
@@ -635,6 +746,8 @@ def main(argv=None) -> int:
     s.add_argument("--research", action="store_true")
     s.add_argument("--shadow", action="store_true")
     s.add_argument("--allow-scalp", action="store_true")
+    s.add_argument("--allow-off-setup", action="store_true",
+                   help="discretionary override: approve a setup-conditioned model when setup_active is false")
     s.add_argument("--start", type=float, default=10_000)
     s.add_argument("--equity", type=float, default=None)
     s.add_argument("--ticket-dir", default=None)

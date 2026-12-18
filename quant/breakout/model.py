@@ -11,17 +11,19 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
+from .config import DEFAULT_CALIBRATION, DEFAULT_MODEL_C
 from .features import META_FEATURES, vote_as_probability
 
 
-def _make_logit(C: float = 0.05) -> LogisticRegression:
+def _make_logit(C: float = DEFAULT_MODEL_C) -> LogisticRegression:
     """L2 logistic compatible with sklearn <1.10 (C=/penalty=) and >=1.10 (alpha=).
 
-    C is inverse regularization strength (champion default 0.05). Newer sklearn uses
+    C is inverse regularization strength (champion default 0.002). Newer sklearn uses
     alpha ≈ 1/C with l1_ratio=0 for pure L2; `penalty=` was removed there.
     """
     import inspect
@@ -56,13 +58,17 @@ class MetaModelArtifact:
     scaler_scale: List[float]
     coef: List[float]
     intercept: float
-    # Platt: P = 1 / (1 + exp(-(a * logit + b)))
+    # Platt: P = 1 / (1 + exp(-(a * logit + b))). Identity when calibration is none.
     platt_a: float = 1.0
     platt_b: float = 0.0
-    calibration: str = "platt"
+    # Isotonic thresholds (empty unless calibration == "isotonic")
+    isotonic_x: List[float] = field(default_factory=list)
+    isotonic_y: List[float] = field(default_factory=list)
+    calibration: str = DEFAULT_CALIBRATION
     base_rate: float = 0.5
-    C: float = 0.05
+    C: float = DEFAULT_MODEL_C
     train_n: int = 0
+    setup: str = ""
     notes: str = "L2 logistic champion; vote-as-% retired"
 
     def save(self, path: Path) -> None:
@@ -145,15 +151,33 @@ def score_probabilities(y: np.ndarray, p: np.ndarray, base_rate: Optional[float]
     )
 
 
+def _apply_isotonic(raw: np.ndarray, xs: Sequence[float], ys: Sequence[float]) -> np.ndarray:
+    raw = np.asarray(raw, dtype=float)
+    if len(xs) == 0 or len(ys) == 0:
+        return raw
+    if len(xs) == 1:
+        out = np.full(raw.shape, float(ys[0]), dtype=float)
+    else:
+        out = np.interp(raw, np.asarray(xs, dtype=float), np.asarray(ys, dtype=float))
+    return np.clip(out, 1e-6, 1.0 - 1e-6)
+
+
 class CalibratedMetaModel:
-    """L2-regularized logistic regression with optional Platt calibration."""
+    """L2-regularized logistic regression with optional probability calibration.
+
+    ``calibration='none'`` is the champion: the logistic is fit by log-loss and
+    its probabilities are used directly. ``platt`` and ``isotonic`` fit the
+    calibrator on a purged holdout that is never the test fold.
+    """
 
     def __init__(
         self,
-        C: float = 0.05,
-        calibration: str = "platt",
+        C: float = DEFAULT_MODEL_C,
+        calibration: str = DEFAULT_CALIBRATION,
         feature_names: Optional[Sequence[str]] = None,
     ):
+        if calibration not in ("none", "platt", "isotonic"):
+            raise ValueError(f"calibration must be none, platt, or isotonic, got {calibration!r}")
         self.C = C
         self.calibration = calibration
         self.feature_names = list(feature_names or META_FEATURES)
@@ -161,6 +185,8 @@ class CalibratedMetaModel:
         self.model = _make_logit(C)
         self.platt_a = 1.0
         self.platt_b = 0.0
+        self.isotonic_x: List[float] = []
+        self.isotonic_y: List[float] = []
         self.base_rate = 0.5
         self.train_n = 0
         self._fitted = False
@@ -178,26 +204,32 @@ class CalibratedMetaModel:
             raise ValueError("training features contain NaN/inf")
         self.base_rate = float(y.mean()) if len(y) else 0.5
         self.train_n = int(len(y))
+        self.platt_a, self.platt_b = 1.0, 0.0
+        self.isotonic_x, self.isotonic_y = [], []
         Xs = self.scaler.fit_transform(X)
         self.model.fit(Xs, y)
-        if (
-            self.calibration == "platt"
-            and X_calib is not None
+        usable_calib = (
+            X_calib is not None
             and y_calib is not None
             and len(y_calib) >= 20
             and len(np.unique(y_calib)) > 1
-        ):
+        )
+        if usable_calib and self.calibration in ("platt", "isotonic"):
             Xc = np.asarray(X_calib, dtype=float)
             if not np.isfinite(Xc).all():
                 raise ValueError("calibration features contain NaN/inf")
             raw = self.model.predict_proba(self.scaler.transform(Xc))[:, 1]
-            z = _logit(raw).reshape(-1, 1)
-            pl = _make_logit(1e6)
-            pl.fit(z, y_calib)
-            self.platt_a = float(pl.coef_[0, 0])
-            self.platt_b = float(pl.intercept_[0])
-        else:
-            self.platt_a, self.platt_b = 1.0, 0.0
+            if self.calibration == "platt":
+                z = _logit(raw).reshape(-1, 1)
+                pl = _make_logit(1e6)
+                pl.fit(z, y_calib)
+                self.platt_a = float(pl.coef_[0, 0])
+                self.platt_b = float(pl.intercept_[0])
+            else:
+                iso = IsotonicRegression(out_of_bounds="clip", y_min=1e-6, y_max=1.0 - 1e-6)
+                iso.fit(raw, np.asarray(y_calib, dtype=int))
+                self.isotonic_x = [float(v) for v in iso.X_thresholds_]
+                self.isotonic_y = [float(v) for v in iso.y_thresholds_]
         self._fitted = True
         return self
 
@@ -212,6 +244,8 @@ class CalibratedMetaModel:
         raw = self.model.predict_proba(self.scaler.transform(X))[:, 1]
         if self.calibration == "platt":
             return _sigmoid(self.platt_a * _logit(raw) + self.platt_b)
+        if self.calibration == "isotonic":
+            return _apply_isotonic(raw, self.isotonic_x, self.isotonic_y)
         return raw
 
     def to_artifact(self) -> MetaModelArtifact:
@@ -223,6 +257,8 @@ class CalibratedMetaModel:
             intercept=float(self.model.intercept_[0]),
             platt_a=self.platt_a,
             platt_b=self.platt_b,
+            isotonic_x=list(self.isotonic_x),
+            isotonic_y=list(self.isotonic_y),
             calibration=self.calibration,
             base_rate=self.base_rate,
             C=self.C,
@@ -244,6 +280,8 @@ class CalibratedMetaModel:
         m.model.n_features_in_ = len(art.feature_names)
         m.platt_a = art.platt_a
         m.platt_b = art.platt_b
+        m.isotonic_x = [float(v) for v in (art.isotonic_x or [])]
+        m.isotonic_y = [float(v) for v in (art.isotonic_y or [])]
         m.base_rate = art.base_rate
         m._fitted = True
         return m

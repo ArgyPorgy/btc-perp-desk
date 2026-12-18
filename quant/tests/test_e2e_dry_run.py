@@ -109,5 +109,6 @@ def test_train_cli_on_synthetic(tmp_path):
     assert out.exists()
     data = json.loads(out.read_text())
     assert "coef" in data
-    assert data["calibration"] == "platt"
+    assert data["calibration"] == "none"
+    assert data["C"] == pytest.approx(0.002)
     assert data["train_n"] > 0

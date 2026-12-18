@@ -75,6 +75,8 @@ DAILY_PCT = _DEFAULT_CFG.daily_loss_pct
 DAILY_RESET_HOUR = _DEFAULT_CFG.daily_reset_hour_utc  # 0
 DAILY_RESET_MINUTE = _DEFAULT_CFG.daily_reset_minute_utc  # 30 — Breakout, not 00:00 Propr
 DEFAULT_RISK_PCT = _DEFAULT_CFG.risk_pct_default  # 1.0% of starting balance
+# Swing cost/expectancy hold. Triple-barrier labels use 72h; this stays inside 72–120h.
+SWING_HOLD_H = float(_DEFAULT_CFG.default_max_hold_h)
 
 
 def config_for_account(s, *, allow_scalp: bool = False) -> BreakoutTurboConfig:
@@ -160,7 +162,7 @@ def open_risk(s, *, allow_scalp: bool = False):
         r += costs.stop_out_cost_usd(
             p["entry"], p["stop"], p["qty"],
             include_slippage=True,
-            hold_hours=float(p.get("max_hold_h", 120)),
+            hold_hours=float(p.get("max_hold_h", SWING_HOLD_H)),
         )
     return r + sum(pending_risk(s, o, allow_scalp=allow_scalp) for o in s["orders"])
 
@@ -170,7 +172,7 @@ def pending_risk(s, o, *, allow_scalp: bool = False):
     costs = costs_for_account(s, allow_scalp=allow_scalp)
     risk_pct = o.get("risk_pct") or s.get("risk_pct") or DEFAULT_RISK_PCT
     start = s["start_equity"]
-    hold = float(o.get("max_hold_h", 120))
+    hold = float(o.get("max_hold_h", SWING_HOLD_H))
     if isinstance(o.get("stop"), (int, float)) and o.get("level"):
         dollar = start * risk_pct / 100
         risk_px = abs(o["level"] - o["stop"])
@@ -203,7 +205,7 @@ def account_state_from_desk(s, prices=None, now_ms=None, *, allow_scalp: bool = 
                 book=p.get("book", "swing"),
                 unrealized_pnl=u,
                 is_crypto=sym(p) != "XAUUSDT",
-                max_hold_h=float(p.get("max_hold_h", 120)),
+                max_hold_h=float(p.get("max_hold_h", SWING_HOLD_H)),
                 opened_ms=p.get("opened_ms"),
             )
         )
@@ -398,20 +400,100 @@ def price_now(symbol="BTCUSDT"):
     return float(get(f"{REST}/fapi/v1/ticker/price?symbol={symbol}")["price"])
 
 
+def fetch_recent_funding(symbol: str, *, timeout: float = 8.0):
+    """Recent funding prints for ``symbol``.
+
+    Returns ``(funding_t, funding_rate)`` arrays, or ``(None, None)`` when the
+    endpoint is unreachable or the payload is empty. Callers then fill funding
+    features with 0.0 so a dead endpoint cannot block a score.
+    """
+    url = f"{REST}/fapi/v1/fundingRate?symbol={symbol.upper()}&limit=1000"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            data = json.load(r)
+    except Exception as exc:
+        print(
+            f"WARNING: funding endpoint unreachable for {symbol} ({exc.__class__.__name__}); using funding 0.0",
+            file=sys.stderr,
+        )
+        return None, None
+    if not isinstance(data, list) or not data:
+        print(
+            f"WARNING: funding endpoint returned no rates for {symbol}; using funding 0.0",
+            file=sys.stderr,
+        )
+        return None, None
+    try:
+        ft = np.array([int(x["fundingTime"]) for x in data], dtype=np.int64)
+        fr = np.array([float(x["fundingRate"]) for x in data], dtype=float)
+    except (KeyError, TypeError, ValueError) as exc:
+        print(
+            f"WARNING: funding payload unusable for {symbol} ({exc.__class__.__name__}); using funding 0.0",
+            file=sys.stderr,
+        )
+        return None, None
+    return ft, fr
+
+
+def model_entry_blocked(scored, *, manual: bool = False, allow_off_setup: bool = False) -> bool:
+    """True when an automated model entry is off the setup the model was trained on.
+
+    An explicit manual ``--p-win`` and ``--allow-off-setup`` are the discretionary
+    overrides. Models that were not setup-conditioned are never blocked here.
+    """
+    if manual or allow_off_setup or not scored:
+        return False
+    if "entry_allowed" in scored:
+        return not bool(scored["entry_allowed"])
+    return bool(scored.get("setup_required")) and not bool(scored.get("setup_active"))
+
+
+def log_off_setup_shadow(s, *, order_id, symbol, side, entry, stop, target, p_win, features, at_ms=None):
+    """Record a model-driven entry refused because the live bar is off-setup."""
+    rec = {
+        "id": f"SH_{order_id}_{int(at_ms if at_ms is not None else time.time() * 1000)}",
+        "symbol": symbol,
+        "side": side,
+        "entry": float(entry),
+        "at_ms": int(at_ms if at_ms is not None else time.time() * 1000),
+        "stop": float(stop),
+        "target": float(target),
+        "why": "setup_active is false (confluence_trend model); discretionary override is --allow-off-setup",
+        "result": None,
+        "R": None,
+        "max_hold_h": SWING_HOLD_H,
+        "p_win": p_win,
+        "setup_active": False,
+        "features": features,
+    }
+    s.setdefault("shadow", []).append(rec)
+    return rec
+
+
 def try_score_live(symbol: str, side: str, entry: float = None):
     """Score calibrated p_win from BREAKOUT_META_MODEL artifact + recent 1h features.
 
-    Returns dict with p_win + features, or None if artifact/data unavailable.
+    Returns dict with p_win, features, and ``setup_active`` (the shared
+    confluence_trend predicate on the latest closed bar), or None if the
+    artifact or non-funding features are unavailable.
+
     Does NOT invent a fake expectancy_r (PropRiskEngine recomputes EV from the real
     stop/target; a hardcoded 1.5%/2R EV would incorrectly min()-cap wider stops).
 
-    Funding NaNs are filled with 0.0 (matching cli score); any other NaN → None.
+    Funding is fetched from the recent funding endpoint so ``s_funding_z`` matches
+    training. If that endpoint is unreachable, rates fall back to 0.0 with a warning.
+    Any other NaN → None.
+
+    ``entry_allowed`` is false when the artifact is setup-conditioned and this bar
+    is not a confluence_trend setup. Callers gate automated entries on that flag
+    and may override it for a discretionary check.
     """
     if not META_MODEL_PATH.exists():
         return None
     try:
         from breakout.features import build_features_from_ohlcv, side_align
         from breakout.model import CalibratedMetaModel, MetaModelArtifact
+        from breakout.setups import is_confluence_trend_setup, model_requires_setup
 
         art = MetaModelArtifact.load(META_MODEL_PATH)
         model = CalibratedMetaModel.from_artifact(art)
@@ -426,8 +508,8 @@ def try_score_live(symbol: str, side: str, entry: float = None):
         c = np.array([b["c"] for b in bars], dtype=float)
         v = np.array([b.get("v", 1.0) for b in bars], dtype=float)
         tbv = np.array([b.get("tbv", b.get("v", 1.0) * 0.5) for b in bars], dtype=float)
-        # funding_t/rate omitted → all-NaN funding; filled below (do not drop the row)
-        X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=None, funding_rate=None)
+        ft, fr = fetch_recent_funding(symbol)
+        X = build_features_from_ohlcv(t, o, h, l, c, v, tbv, funding_t=ft, funding_rate=fr)
         side_i = 1 if side == "long" else -1
         Xs = side_align(X, np.full(len(X), side_i))
         cols = list(art.feature_names)
@@ -441,10 +523,15 @@ def try_score_live(symbol: str, side: str, entry: float = None):
         if row.isna().any().any():
             return None  # non-funding NaN (warmup / gap)
         p = float(model.predict_proba(row.values)[0])
+        setup_active = bool(is_confluence_trend_setup(X.iloc[-1], side))
+        setup_required = bool(model_requires_setup(art))
         return {
             "p_win": p,
             "features": {k: float(row.iloc[0][k]) for k in cols},
             "model_path": str(META_MODEL_PATH),
+            "setup_active": setup_active,
+            "setup_required": setup_required,
+            "entry_allowed": (not setup_required) or setup_active,
         }
     except Exception:
         return None
@@ -507,7 +594,7 @@ def open_position(s, o, entry, at_ms, events, prices=None):
         is_external_signal=bool(o.get("external_signal")),
         is_crypto=sym(o) != "XAUUSDT",
         note=o.get("note", ""),
-        max_hold_h=float(o.get("max_hold_h", 120)),
+        max_hold_h=float(o.get("max_hold_h", SWING_HOLD_H)),
         require_p_win=False if o.get("research") else None,
     )
     decision = eng.evaluate(st, prop)
@@ -527,7 +614,8 @@ def open_position(s, o, entry, at_ms, events, prices=None):
             "p_win": o.get("p_win"),
             "expectancy_r": o.get("expectancy_r"),
             "features": o.get("features"),
-            "max_hold_h": o.get("max_hold_h", 168),
+            "setup_active": o.get("setup_active"),
+            "max_hold_h": o.get("max_hold_h", SWING_HOLD_H),
         })
         return
     if st.account_failed:
@@ -538,7 +626,8 @@ def open_position(s, o, entry, at_ms, events, prices=None):
     risk_pct = decision.risk_pct_used
     p = {"id": o["id"], "symbol": sym(o), "book": o.get("book", "swing"), "side": o["side"], "entry": entry, "stop": stop,
          "target": target, "qty": qty, "risk_pct": risk_pct, "opened_ms": at_ms, "note": o.get("note", ""),
-         "max_hold_h": o.get("max_hold_h", 168), "conf": o.get("conf"), "p_win": o.get("p_win"),
+         "max_hold_h": o.get("max_hold_h", SWING_HOLD_H), "conf": o.get("conf"), "p_win": o.get("p_win"),
+         "setup_active": o.get("setup_active"),
          "expectancy_r": decision.expectancy_r if decision.expectancy_r else o.get("expectancy_r"),
          "features": o.get("features"),
          "manage": manage, "orig_qty": qty, "orig_stop": stop, "partials": [], "checked_ms": at_ms,
@@ -828,8 +917,10 @@ def main():
     a.add_argument("--external-signal", action="store_true", help="mark as third-party/social idea (always refused)")
     a.add_argument("--allow-scalp", action="store_true", help="override scalp quarantine (research only)")
     a.add_argument("--research", action="store_true", help="relax require_p_win for offline research")
+    a.add_argument("--allow-off-setup", action="store_true",
+                   help="discretionary override: allow a setup-conditioned model entry when setup_active is false")
     a.add_argument("--oco")
-    a.add_argument("--max-hold-h", type=int, help="default 120 meta/swing, 24 scalp")
+    a.add_argument("--max-hold-h", type=int, help="default 120 swing (72–120h horizon), 24 scalp")
     a.add_argument("--note", default="")
     a.add_argument("--arm-trigger", choices=["close_above", "close_below"], help="order only arms after this 4h close")
     a.add_argument("--arm-level", type=float)
@@ -854,7 +945,7 @@ def main():
     sh.add_argument("--why", required=True, help="why it was skipped")
     sh.add_argument("--p-win", type=float, help="calibrated p_win at skip time (shadow audit)")
     sh.add_argument("--expectancy-r", type=float, help="counterfactual E[R_net] at skip time")
-    sh.add_argument("--max-hold-h", type=float, default=24, help="time exit, hours: 24 for scalps, the plan's hold (168) for swings")
+    sh.add_argument("--max-hold-h", type=float, default=24, help="time exit, hours: 24 for scalps, 120 for swings (72–120h horizon)")
     sh.add_argument("--limit", action="store_true", help="the plan was a resting limit: it only counts once price trades at --entry")
     na = sub.add_parser("new-account", help="archive a failed (or finished) account and start a fresh Breakout Turbo account")
     na.add_argument("--why", required=True)
@@ -896,17 +987,52 @@ def main():
             sys.exit("refused: +9% profit target hit — halt new risk (challenge passed)")
         risk_pct = args.risk_pct or (SCALP_RISK if args.book == "scalp" else (s.get("risk_pct") or DEFAULT_RISK_PCT))
         p_win = args.p_win
+        manual_p_win = args.p_win is not None
         # Caller --expectancy-r is advisory only; never pass a scorer-invented EV that min()-caps real stops
         expectancy_r = args.expectancy_r
+        scored = None
         # Auto-score from trained artifact when --p-win omitted (live/paper default)
         if p_win is None and not args.research:
             scored = try_score_live(args.symbol, args.side, prices[args.symbol])
             if scored is not None:
                 p_win = scored["p_win"]
-                events.append(f"SCORE {args.symbol}: p_win={p_win:.3f} from {META_MODEL_PATH.name}")
+                events.append(
+                    f"SCORE {args.symbol}: p_win={p_win:.3f} setup_active={scored.get('setup_active')} "
+                    f"from {META_MODEL_PATH.name}"
+                )
             else:
                 sys.exit("refused: calibrated p_win required — pass --p-win or train/score a meta-model "
                          f"at {META_MODEL_PATH} (or set BREAKOUT_META_MODEL). Use --research to bypass.")
+        if model_entry_blocked(scored, manual=manual_p_win, allow_off_setup=bool(args.allow_off_setup)):
+            stop_num = float(args.stop) if str(args.stop).replace(".", "", 1).isdigit() else None
+            entry_px = args.level or prices.get(args.symbol)
+            side_i = 1 if args.side == "long" else -1
+            if stop_num is not None and entry_px is not None:
+                risk_px = abs(float(entry_px) - stop_num)
+                target_px = args.target
+                if target_px is None and risk_px > 0:
+                    target_px = float(entry_px) + side_i * float(args.target_r or 2.0) * risk_px
+                if target_px is not None and risk_px > 0:
+                    log_off_setup_shadow(
+                        s,
+                        order_id=args.id,
+                        symbol=args.symbol,
+                        side=args.side,
+                        entry=float(entry_px),
+                        stop=stop_num,
+                        target=float(target_px),
+                        p_win=p_win,
+                        features=scored.get("features") if scored else None,
+                    )
+                    events.append(
+                        f"SHADOW {args.id}: setup_active is false — model entry refused "
+                        f"(pass --allow-off-setup for a discretionary override)"
+                    )
+            save(s)
+            sys.exit(
+                "refused: setup_active is false for this setup-conditioned model. "
+                "Pass --p-win for a manual check or --allow-off-setup to override."
+            )
         stop_num = float(args.stop) if args.stop.replace(".", "", 1).isdigit() else None
         ref = args.level or (prices[args.symbol] if args.trigger == "market" else None)
         if stop_num and ref:
@@ -925,7 +1051,7 @@ def main():
                     expectancy_r=expectancy_r,  # explicit --expectancy-r only; never from try_score_live
                     is_external_signal=False,
                     is_crypto=args.symbol != "XAUUSDT",
-                    max_hold_h=float(args.max_hold_h or (24 if args.book == "scalp" else 120)),
+                    max_hold_h=float(args.max_hold_h or (24 if args.book == "scalp" else SWING_HOLD_H)),
                     require_p_win=False if args.research else None,
                 ),
             )
@@ -952,7 +1078,9 @@ def main():
              "expectancy_r": expectancy_r, "external_signal": False,
              "allow_scalp": allow_scalp, "research": bool(args.research),
              "risk_pct": risk_pct, "notional": None, "full_port": False,
-             "max_hold_h": args.max_hold_h or (24 if args.book == "scalp" else 120),
+             "setup_active": None if scored is None else scored.get("setup_active"),
+             "features": None if scored is None else scored.get("features"),
+             "max_hold_h": args.max_hold_h or (24 if args.book == "scalp" else SWING_HOLD_H),
              "created_ms": parse_time(args.created) if args.created else time.time() * 1000,
              "arm": {"trigger": args.arm_trigger, "level": args.arm_level} if args.arm_trigger else None,
              "tag": args.tag,

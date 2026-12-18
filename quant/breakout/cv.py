@@ -118,5 +118,23 @@ def quarterly_walk_forward(
         fold_id += 1
 
 
+def fit_indices_for_fold(fold: WalkForwardFold, *, calibration: str) -> np.ndarray:
+    """Rows the fold logistic is fit on.
+
+    ``calibration='none'`` fits on ``train_idx ∪ calib_idx``. Both pieces are
+    already purged and embargoed against ``test_idx``. Platt and isotonic fit
+    the logistic on ``train_idx`` only and reserve ``calib_idx`` for the calibrator.
+    """
+    train = np.asarray(fold.train_idx, dtype=int)
+    if calibration != "none":
+        return train
+    calib = np.asarray(fold.calib_idx, dtype=int)
+    if len(calib) == 0:
+        return train
+    if len(train) == 0:
+        return np.unique(calib)
+    return np.unique(np.concatenate([train, calib]))
+
+
 def folds_to_list(**kwargs) -> List[WalkForwardFold]:
     return list(quarterly_walk_forward(**kwargs))
