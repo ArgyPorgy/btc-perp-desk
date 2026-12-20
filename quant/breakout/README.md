@@ -18,6 +18,7 @@ Hard, mistake-resistant stack for **Breakout Prop Turbo 1-Step** accounts only.
 | `decide.py` | `p_win` + `E[R_net] > min_edge` gate + shadow log |
 | `execution.py` | Paper / ticket adapters (no UI scraping; Breakout has no official API) |
 | `cli.py` | `build-events`, `train`, `score`, `risk-demo`, `dry-run`, `shadow-decide` |
+| `liquidation_context.py` | Read-only Phase 1 liquidation / positioning snapshotter; writes `data/liq_snapshots.jsonl`; does not touch the trade gate or paper ledger |
 
 ## Label / score convention
 
@@ -36,6 +37,7 @@ python3 -m breakout.cli train --events events.parquet --out breakout/models/meta
 # defaults: --C 0.002 --calibration none (platt and isotonic remain available)
 python3 -m breakout.cli score --ohlcv path/to/1h.csv --side long --model breakout/models/meta_logistic.json
 python3 -m breakout.cli shadow-decide --side long --entry 100000 --stop 98500 --p-win 0.48
+python3 -m breakout.liquidation_context --snapshot
 
 # Paper desk (Breakout Turbo parity; scores from BREAKOUT_META_MODEL when --p-win omitted)
 python3 paper_desk.py

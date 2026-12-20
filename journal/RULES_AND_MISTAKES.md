@@ -1,0 +1,41 @@
+# Trading Desk Rules & Mistake Playbook
+
+**Mandatory pre-trade gate for `flow_liq` (and desk risk management):** Every candidate trade MUST be checked against every active rule below before opening. If a setup violates any rule, **skip the trade** and log the rule that blocked it. Update this file whenever a closed trade reveals a new failure mode or refines an existing rule.
+
+---
+
+## Active Hard Rules (Derived from Live Paper Losses)
+
+### Rule 1 — Stop Placement: Never Place a Stop Inside or Flush with an Active Liquidation Cluster
+- **Origin:** `paper-20261220-001` (BTC Short, -$56.93 / -1.04R, Dec 20). Stop at `$47,450` sat `$50` inside the `$4.27M` overhead GTE short-liquidation cluster at `$47,500`. BTC tagged `$47,450` to the exact dollar on a thin weekend wick, then dumped `$1,584` to `$45,866` an hour later.
+- **Hard check:** Before entering, inspect the live GTE liquidation snapshot (`data/liq_snapshots.jsonl`) for the nearest opposing cluster (short cluster above for shorts; long cluster below for longs). Place the stop **strictly beyond** the cluster with a buffer (at least `0.35%–0.50%` or `0.5x 1h ATR` past the cluster price). If placing the stop beyond the cluster makes the trade `< 1.5R` to the target, **pass on a market entry** — wait for a pullback/limit price closer to the cluster or skip the trade.
+
+### Rule 2 — Do Not Fade a Single Alt Against a Broad Market Short Squeeze
+- **Origin:** `paper-20261219-002` (SOL Short, -$56.71 / -1.03R, Dec 19). Faded SOL's 06:00 IST squeeze while BTC (+5%) and ETH (+9%) were in a broad `$423M` short-squeeze rally. When `kv4rl` exited his SOL short (`-$25.3K`) and SOL cleared its cluster (`cleared=True`), SOL wicked to `$60.65` and stopped us out.
+- **Hard check:** Do not open a counter-trend short on an altcoin while BTC and ETH are actively squeezing higher (e.g., both up >3–4% on elevated short liquidations), unless BTC/ETH themselves have clearly failed and broken lower structure.
+
+### Rule 3 — Do Not Chase Weekend Bounces at Market Into Heavy Macro / ETF Outflows
+- **Origin:** `paper-20261219-003` (BTC Long, -$63.83 / -1.06R, Dec 19–20). Entered BTC Long at market (`$47,180`) following high-leverage Fomo longs (`ether_monk` 20x, `Rowdy` 5x) during a thin weekend bounce against `$902.3M` in weekly US spot BTC ETF outflows. Both whales stopped out on the breakdown (`-$15.8K` / `-$13.0K`) and we took a full `-1.06R` loss.
+- **Hard check:**
+  - Never treat high-leverage Fomo whale longs (10x–20x) as confirmation on their own — they have tight stops and flip fast.
+  - When macro/ETF flow is strongly against the direction (e.g., multi-day spot ETF outflows against a weekend long), require either a pullback/retest entry (not a market chase near range highs) or skip the setup entirely.
+
+### Rule 4 — Respect Thin Weekend Liquidity & Market-Entry Slippage (Shadow V2 Evidence)
+- **Origin:** Across all 3 losses (`SOL`, `BTC Long`, `BTC Short`), market entries gave up `0.6%–1.0%` vs the logged V2 limit/retest level (`59.70` vs `59.11` on SOL; `46,850` vs `47,180` on BTC Long; `46,810` vs `46,380` on BTC Short). On two of the three (`SOL` and `BTC Short`), the stop was tagged to the exact tick/dollar before reversing.
+- **Hard check:** On weekends (Saturday–Sunday UTC) or after an impulsive move, prefer entering only on a retest of structure / EMA20 / cluster edge rather than chasing mid-range at market. If price is >`0.75%` away from the clean retest level, wait or pass.
+
+### Rule 5 — Dynamic Drawdown Floor Protection (Breakout Turbo `$9,700` Static Floor)
+- **Origin:** After 3 consecutive `flow_liq` losses, paper equity fell to `$9,814.11` (`$114.11` above the `$9,700` static floor). With `$65` already at risk on GOLD, opening a second `$55–$75` trade would risk blowing the `$9,700` floor on simultaneous stops.
+- **Hard check:** Sum of open risk across all positions (`sum(risk_usd) + est_fees_and_swap`) must NEVER exceed `65%` of remaining room above the `$9,700` static floor (or above the daily loss floor, whichever is tighter).
+  - When room above `$9,700` is `< $150`, cap at **1 open position** and scale per-trade risk down to `$30–$40` (`0.3%–0.4%`) until equity rebuilds above `$9,900`.
+
+### Rule 6 — Thesis Invalidation While Open
+- **Origin:** `paper-20261219-002` (SOL Short) and `paper-20261219-003` (BTC Long) both lost their Fomo flow + liquidation alignment hours before hitting stop-loss, yet were held passively to full `-1.03R` / `-1.06R`.
+- **Hard check:** On every 2-hour MTM check, re-verify the thesis pillars. If **both** the Fomo anchor exits/flips AND the liquidation asymmetry flips against an open `flow_liq` position while price is already underwater, evaluate cutting early or tightening the stop to structure instead of passively waiting for a full `-1R` hit (log the decision explicitly in `TRADING_JOURNAL.md`).
+
+---
+
+## Sleeve Stats Snapshot (as of 2026-12-20 20:18 IST)
+- **`quant_strict`:** 0W / 0L | `$0.00` realized (1 valid signal `APTUSDT` short `+0.11R` skipped because `flow_liq` occupied both slots)
+- **`flow_liq`:** 0W / 3L | `-$177.47` realized | 1 open (`XAUUSDT` short, net `-$8.42`)
+- **Paper Account:** Balance `$9,818.62` | Equity `$9,814.11` | Static floor room `$114.11`

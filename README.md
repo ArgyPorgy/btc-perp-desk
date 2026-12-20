@@ -6,8 +6,11 @@ auditable journal, and the quant research behind every rule. The active prop pat
 
 | Folder | What it is | Start |
 |---|---|---|
-| `quant/breakout/` | Breakout Turbo risk engine, leak-free features, triple-barrier labels, purged CV, calibrated meta-model, decision gate | `python3 -m breakout.cli dry-run` (from `quant/`) |
+| `quant/breakout/` | Breakout Turbo risk engine, leak-free features, triple-barrier labels, purged CV, calibrated meta-model, decision gate, read-only liquidation snapshotter | `python3 -m breakout.cli dry-run` (from `quant/`) |
 | `quant/` | Paper desk (`paper_desk.py`), journal (`paper/journal.md`), backtests, research log | `python3 quant/paper_desk.py` |
+| `journal/` | Flow+liquidation paper-desk journal and pre-trade mistake playbook | read `journal/RULES_AND_MISTAKES.md` before a `flow_liq` entry |
+| `data/paper_trades.jsonl` | Append-only paper trade log for the 10k `flow_liq` book | — |
+| `research/` | Phase 2 liquidation-map backtest and intraday setup verdicts | `research/liq_backtest/VERDICT.md`, `research/intraday_setup/VERDICT.md` |
 | `dashboard/` | Live chart, order flow, footprint, heatmap, options gamma, scorecard, news + economic calendar | double-click `dashboard/start.command` → http://127.0.0.1:8787 |
 | `orb/` | Earlier strategy backtests (ORB, averaging down, SMC) | `python3 orb/run_all.py` |
 | `launcher/` | Tweet → pump.fun token deployer with hard guardrails (dry-run by default) | see `launcher/README.md` |
