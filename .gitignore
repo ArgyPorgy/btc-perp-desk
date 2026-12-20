@@ -26,6 +26,9 @@ quant/breakout/tickets/
 quant/paper/shadow.jsonl
 .pytest_cache/
 
+# Runtime liquidation snapshots (paper_trades.jsonl stays tracked)
+data/liq_snapshots.jsonl
+
 # Launcher runtime output (its own .gitignore also covers config/state/ledgers)
 launcher/logs/
 launcher/out/
