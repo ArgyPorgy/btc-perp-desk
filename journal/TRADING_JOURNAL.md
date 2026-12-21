@@ -46,7 +46,21 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 
 ---
 
-## Open Position Watch — `paper-20261219-001` | GOLD/USD Short (`flow_liq`)
-- **Opened:** 2026-12-19 03:34 IST | Entry `$3,661.68` | SL `$3,686` | TP `$3,608` (`2.21R`) | Risk `$65`
-- **Status (2026-12-20 20:18 IST):** Mark `$3,660.95` | Gross `+$1.95` | Net `-$8.42` (fee `$3.91` + swap `$6.46`).
-- **Note:** Weekend gold market is flat; swap drag is `$3.23/day`. Downside liquidation skew remains extreme (`0.0` asymmetry, `$1.96M` long cluster at `$3,605`, `$0` short clusters within `+5%`). Monitor closely into Monday open.
+## Trade 4 — `paper-20261219-001` | GOLD/USD Short (`flow_liq`) — LOSS (-$82.54 / -1.27R)
+- **Opened:** 2026-12-19 03:34 IST | **Closed:** 2026-12-21 05:45 IST (Stop-loss hit)
+- **Prices:** Entry `$3,661.68` | SL `$3,686.00` | TP `$3,608.00` (`2.21R`) | Size `2.6727 XAU` (`$9,786.57` notional, `$65` risk)
+- **Shadow V2 Limit:** `$3,669.70` (18:00Z swing resistance)
+- **Costs:** Entry fee `$3.91` + Exit fee `$3.94` + 3-day swap `$9.69` (Dec 19, 20, 21 00:00Z @ `$3.23/day`) = `$17.54` total drag (`0.27R`)
+- **Thesis at entry:** Extreme downward GTE liquidation skew (`0.0` at 2%/5%, `$2.24M` long liqs below led by `$1.96M` at `$3,605` vs `$0` short liqs within `+5%`), crowded longs (Binance gLS `2.03`, OKX LS `3.03`), heavy Binance taker selling (`0.71`), and bearish 1h lower-high rejection.
+- **What actually happened:** Gold sat completely frozen over the weekend while accruing `$3.23/day` in swap drag. At the Sunday 23:00 UTC COMEX reopen, Middle East geopolitical escalation (Iran hitting shipping, Brent crude >`$90`) triggered a vertical safe-haven surge: `XAUUSDT` jumped from `$3,661` to `$3,675` at 23:00Z, rolled a 3rd swap at 00:00Z (`$3,679.72`), and blasted straight through our `$3,686.00` stop on the 00:15 UTC (05:45 IST) 15m candle (`H=$3,692.58`, high `$3,694.24` at 00:30Z).
+- **Mistakes identified:**
+  1. Held a weekend-closed TradFi/commodity perp across 3 swap rollovers (`-$9.69` dead bleed) directly into a Sunday COMEX reopen with binary geopolitical gap risk.
+  2. Large notional (`$9,786.57`) needed for a tight `0.66%` stop magnified both round-trip fees (`$7.85`) and daily swap (`$3.23/day`), turning a `-1.00R` stop into `-1.27R`.
+  3. Account equity dropped to `$9,739.99`, leaving only `$39.99` above the `$9,700` static floor.
+- **Rules added/updated:** Tightened Rule 5 (added Floor-Survival Mode for room `< $60`) and added Rule 7 (no holding weekend-closed commodity/TradFi perps across Friday–Monday reopen).
+
+---
+
+## Open Position Watch (as of 2026-12-21 06:18 IST)
+- **Open positions:** `0 / 2` (Flat).
+- **Floor-Survival Alert:** Equity `$9,739.99` (`$39.99` above `$9,700` static floor). Max total risk per trade capped at `<=$20` (`50%` of remaining room) under tightened Rule 5 until equity rebuilds above `$9,850`.

@@ -28,14 +28,21 @@
 - **Origin:** After 3 consecutive `flow_liq` losses, paper equity fell to `$9,814.11` (`$114.11` above the `$9,700` static floor). With `$65` already at risk on GOLD, opening a second `$55–$75` trade would risk blowing the `$9,700` floor on simultaneous stops.
 - **Hard check:** Sum of open risk across all positions (`sum(risk_usd) + est_fees_and_swap`) must NEVER exceed `65%` of remaining room above the `$9,700` static floor (or above the daily loss floor, whichever is tighter).
   - When room above `$9,700` is `< $150`, cap at **1 open position** and scale per-trade risk down to `$30–$40` (`0.3%–0.4%`) until equity rebuilds above `$9,900`.
+  - **Floor-Survival Mode (room `< $60` above `$9,700`):** Cap total risk (stop loss + round-trip fees + expected swap) at `<= 50%` of remaining room above `$9,700` (e.g., `<=$20` when room is `$39.99`), max 1 open position, and require A+ alignment (or a `quant_strict` `E[R_net] >= +0.05R` signal) until equity rebuilds above `$9,850`.
 
 ### Rule 6 — Thesis Invalidation While Open
 - **Origin:** `paper-20261219-002` (SOL Short) and `paper-20261219-003` (BTC Long) both lost their Fomo flow + liquidation alignment hours before hitting stop-loss, yet were held passively to full `-1.03R` / `-1.06R`.
 - **Hard check:** On every 2-hour MTM check, re-verify the thesis pillars. If **both** the Fomo anchor exits/flips AND the liquidation asymmetry flips against an open `flow_liq` position while price is already underwater, evaluate cutting early or tightening the stop to structure instead of passively waiting for a full `-1R` hit (log the decision explicitly in `TRADING_JOURNAL.md`).
 
+### Rule 7 — Do Not Hold Weekend-Closed Commodity/TradFi Perps Across Friday–Monday Reopen
+- **Origin:** `paper-20261219-001` (GOLD/USD Short, -$82.54 / -1.27R, Dec 19–21). Held `$9,787` notional across 3 UTC swap rollovers (`$9.69` dead weekend bleed = `0.15R`) into the Sunday 23:00 UTC COMEX reopen. Iran/Middle East shipping escalation gapped gold `+$33` in 90 minutes straight through SL `$3,686`, turning a `-1.00R` stop into `-1.27R`.
+- **Hard check:**
+  - Never open or carry weekend-closed TradFi/commodity perps (e.g., `XAUUSDT`) across Friday 21:00 UTC – Sunday 23:00 UTC when flat or underwater: you pay `0.033%/day` swap on high notional for zero price discovery and take binary geopolitical gap risk at the reopen.
+  - Account for **notional-driven fee + swap drag** in every trade's risk budget: if tight stop distance requires `>$6,000` notional (pushing RT fee + 2-day swap above `0.15R`), reduce size so `SL + fees + swap` stays within the dollar risk cap.
+
 ---
 
-## Sleeve Stats Snapshot (as of 2026-12-20 20:18 IST)
-- **`quant_strict`:** 0W / 0L | `$0.00` realized (1 valid signal `APTUSDT` short `+0.11R` skipped because `flow_liq` occupied both slots)
-- **`flow_liq`:** 0W / 3L | `-$177.47` realized | 1 open (`XAUUSDT` short, net `-$8.42`)
-- **Paper Account:** Balance `$9,818.62` | Equity `$9,814.11` | Static floor room `$114.11`
+## Sleeve Stats Snapshot (as of 2026-12-21 06:18 IST)
+- **`quant_strict`:** 0W / 0L | `$0.00` realized (1 valid signal `APTUSDT` short `+0.11R` skipped on Dec 20 because `flow_liq` occupied both slots; Dec 21 06:18 IST scan: `OPUSDT` short `E[R_net]=-0.0509R` rejected)
+- **`flow_liq`:** 0W / 4L | `-$260.01` realized | 0 open
+- **Paper Account:** Balance `$9,739.99` | Equity `$9,739.99` | Static floor room `$39.99` (Floor-Survival Mode active)
