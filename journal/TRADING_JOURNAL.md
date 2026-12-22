@@ -61,6 +61,21 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 
 ---
 
-## Open Position Watch (as of 2026-12-21 06:18 IST)
+## Trade 5 — `paper-20261222-001` | ZEC/USD Short (`flow_liq`) — LOSS (-$18.23 / -1.01R)
+- **Opened:** 2026-12-22 20:23 IST | **Closed:** 2026-12-23 01:15 IST (Stop-loss hit)
+- **Prices:** Entry `$607.28` | SL `$645.50` | TP `$548.00` (`1.55R`) | Size `0.471 ZEC` (`$286.03` notional, `$18` risk)
+- **Shadow V2 Limit:** `$613.00` (1h EMA20 / 15m rejection pivot)
+- **Costs:** Entry fee `$0.11` + Exit fee `$0.12` + Swap `$0.00` (closed same UTC day before 00:00Z rollover) = `$0.23` total drag (`0.013R`)
+- **Thesis at entry:** 3/3 A+ Floor-Survival short: heaviest followed-trader short consensus on Fomo (`kv4rl` `$750K` 3x S adding live, `moom123` `$321K` 3x S), 30:1 downside GTE skew (`$980.1K` long cluster @ `$583`), 4h lower-high downtrend, bearish taker flow (`0.76`), and positive HL funding paying shorts. At the 00:25 IST MTM check, ZEC had dropped to `$588.00` low / `$596.82` mark (`+0.27R`) and `kv4rl` had added another `$180K`.
+- **What actually happened:** An unscheduled exogenous viral news shock hit ~01:15 IST — Anthropic published research notes written by Claude praising Zcash as *"perhaps the most sophisticated cryptography ever deployed."* ZEC exploded **+24% in 45 minutes** (`$588 -> $732.35`), blasting straight through SL `$645.50` inside a single 15m candle (`19:45Z`: O `$602.31`, H `$664.28`, C `$658.10`) and wiping `$4.43M` of HL+OKX shorts (`cleared=True`), forcing `kv4rl` to trim `$64.6K` at `$727.57`.
+- **What went right vs. lessons learned:**
+  1. **Rule 5 saved the account:** Scaling risk down to `$18` (`<50%` of `$39.99` floor room) kept us alive at `$9,721.76` (`$21.76` above `$9,700`). A standard `$60` risk size would have breached the static floor.
+  2. **Rule 1 & Rule 7 worked cleanly:** SL `$645.50` sat strictly beyond the `$639` short cluster (was not wicked by noise — took a +24% headline shock), and tiny notional (`$286`) kept fee drag to `0.013R`.
+  3. **Exogenous altcoin news-gap risk:** Mid-cap/narrative-sensitive alts like ZEC can gap +10–25% inside one 15m candle on an unscheduled headline, bypassing 2h Rule 6 checks. Under tight Floor-Survival room, prefer majors or strictly tiny notional, and never re-short/chase a +20% news candle before daily/4h structure settles.
+- **Rules added/updated:** Added Rule 8 (Exogenous News-Shock / High-Beta Alt Gap Risk) and updated Rule 5 Floor-Survival cap to `<=$10.88` (`50%` of `$21.76` room) in `RULES_AND_MISTAKES.md`.
+
+---
+
+## Open Position Watch (as of 2026-12-23 02:25 IST)
 - **Open positions:** `0 / 2` (Flat).
-- **Floor-Survival Alert:** Equity `$9,739.99` (`$39.99` above `$9,700` static floor). Max total risk per trade capped at `<=$20` (`50%` of remaining room) under tightened Rule 5 until equity rebuilds above `$9,850`.
+- **Floor-Survival Alert:** Equity `$9,721.76` (`$21.76` above `$9,700` static floor). Max total risk per trade strictly capped at `<=$10.88` (`50%` of remaining room) under Rule 5 until equity rebuilds above `$9,850`.

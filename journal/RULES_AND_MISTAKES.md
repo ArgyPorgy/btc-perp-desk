@@ -42,7 +42,15 @@
 
 ---
 
-## Sleeve Stats Snapshot (as of 2026-12-21 06:18 IST)
-- **`quant_strict`:** 0W / 0L | `$0.00` realized (1 valid signal `APTUSDT` short `+0.11R` skipped on Dec 20 because `flow_liq` occupied both slots; Dec 21 06:18 IST scan: `OPUSDT` short `E[R_net]=-0.0509R` rejected)
-- **`flow_liq`:** 0W / 4L | `-$260.01` realized | 0 open
-- **Paper Account:** Balance `$9,739.99` | Equity `$9,739.99` | Static floor room `$39.99` (Floor-Survival Mode active)
+### Rule 8 — Exogenous News-Shock & High-Beta Mid-Cap Alt Gap Risk
+- **Origin:** `paper-20261222-001` (ZEC/USD Short, -$18.23 / -1.01R, Dec 22–23). Despite 3/3 A+ alignment and `+0.27R` unrealized profit, a single unscheduled Anthropic/Claude research note praising Zcash sent ZEC **+24% in 45 minutes** (`$588 -> $732.35`), blowing straight through SL `$645.50` in one 15m bar (`O=$602.31, H=$664.28`) before any 2h Rule 6 check could fire.
+- **Hard check:**
+  - When shorting narrative-sensitive / thinner alts (e.g., privacy coins or mid-caps), treat 10–25% single-bar headline gaps as a real live-slippage hazard; under Floor-Survival Mode (`room < $60`), keep total worst-case risk strictly `<= 50%` of remaining floor room (currently `<=$10.88`) and favor deeper-liquidity majors unless an A+ setup justifies micro-sizing.
+  - Never chase or blindly fade a `+15% to +25%` news-driven blowoff candle; wait for 4h/daily structure to settle and funding/liquidation clusters to rebuild before re-engaging.
+
+---
+
+## Sleeve Stats Snapshot (as of 2026-12-23 02:25 IST)
+- **`quant_strict`:** 0W / 0L | `$0.00` realized (Dec 23 02:25 IST scan of 76 perps on 19:00 UTC 1h bar: 10 `confluence_trend` triggers, best `PENGUUSDT` short `+0.0036R` — 0 cleared `E[R_net] >= +0.05R`)
+- **`flow_liq`:** 0W / 5L | `-$278.24` realized | 0 open
+- **Paper Account:** Balance `$9,721.76` | Equity `$9,721.76` | Static floor room `$21.76` (Floor-Survival Mode active: max risk `<=$10.88`, max 1 open)
