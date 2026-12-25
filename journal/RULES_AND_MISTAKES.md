@@ -50,7 +50,7 @@
 
 ---
 
-## Sleeve Stats Snapshot (as of 2026-12-23 02:25 IST)
-- **`quant_strict`:** 0W / 0L | `$0.00` realized (Dec 23 02:25 IST scan of 76 perps on 19:00 UTC 1h bar: 10 `confluence_trend` triggers, best `PENGUUSDT` short `+0.0036R` — 0 cleared `E[R_net] >= +0.05R`)
+## Sleeve Stats Snapshot (as of 2026-12-25 14:20 IST)
+- **`quant_strict`:** 1W / 0L | `+$17.72` realized (`+1.92R` net; `paper-20261224-001` BTC/USD Long hit TP `$50,025.80` on Dec 25 13:15 IST; 07:00 UTC scan of 14 perps: 2 active triggers, 0 cleared `E[R_net] >= +0.05R`)
 - **`flow_liq`:** 0W / 5L | `-$278.24` realized | 0 open
-- **Paper Account:** Balance `$9,721.76` | Equity `$9,721.76` | Static floor room `$21.76` (Floor-Survival Mode active: max risk `<=$10.88`, max 1 open)
+- **Paper Account:** Balance `$9,739.48` | Equity `$9,739.48` | Static floor room `$39.48` (Floor-Survival Mode active: max all-in risk `<=$19.74`, max 1 open)

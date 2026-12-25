@@ -79,3 +79,17 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 ## Open Position Watch (as of 2026-12-23 02:25 IST)
 - **Open positions:** `0 / 2` (Flat).
 - **Floor-Survival Alert:** Equity `$9,721.76` (`$21.76` above `$9,700` static floor). Max total risk per trade strictly capped at `<=$10.88` (`50%` of remaining room) under Rule 5 until equity rebuilds above `$9,850`.
+
+---
+
+## Trade 6 — `paper-20261224-001` | BTC/USD Long (`quant_strict`) — WIN (+$17.72 / +1.92R net)
+- **Opened:** 2026-12-24 20:20 IST | **Closed:** 2026-12-25 13:15 IST (Take-profit hit)
+- **Prices:** Entry `$48,657.30` | SL `$47,973.10` (`2*ATR`) | TP `$50,025.80` (`4*ATR / 2.00R`) | Size `0.0135 BTC` (`$656.87` notional, `$9.24` risk)
+- **Costs:** Entry fee `$0.26` + Exit fee `$0.27` + 1-day swap `$0.22` (Dec 25 00:00Z rollover) = `$0.75` total drag (`0.08R`)
+- **Signal & Thesis:** First Sleeve 1 (`quant_strict`) trade to clear the full `confluence_trend` + meta-model gate on the 2026-12-24 13:00 UTC 1h bar (`S=9.0`, `er48=0.303`, `rng48=0.78`, `atr_pct=0.705%`, `p_win=0.4028`, `E[R_net]=+0.0531R`). Sized strictly for Rule 5 Floor-Survival Mode (`$10.41` worst-case all-in risk <= `$10.88` cap).
+- **What actually happened:** BTC dipped to MAE `$48,175.2` (`$202` above SL `$47,973.10`), then trended steadily higher into the Dec 25 08:00 UTC Deribit options expiry as Fomo whales (`frankdegods` 25x Long, `Rowdy` 40x Long, `rasmr` 5x Long) piled in and overhead short-liquidation asymmetry built up. On the 07:45 UTC (13:15 IST) 15m bar, BTC ripped to `$50,304.0` on Binance Futures (`$50,288.0` OKX), liquidating `$5.94M` of Hyperliquid shorts (`cleared=True`) and filling our `$50,025.80` take profit cleanly.
+- **What went right vs. lessons learned:**
+  1. **Calibrated `quant_strict` edge delivered:** First trade out of Sleeve 1 hit full `+2.00R` gross (`+1.92R` net) without ever threatening the `2*ATR` stop, validating patience in waiting for `E[R_net] >= +0.05R`.
+  2. **Rule 5 & Rule 7 discipline held:** Floor-Survival sizing kept notional at `$656.87`, limiting total fee + swap drag to `0.08R` (`$0.75`) and rebuilding static floor room from `$21.76` to `$39.48` (`+81%` floor-room recovery).
+  3. **Patience over forcing `flow_liq`:** Skipping marginal setups while holding the single Floor-Survival slot let the clean `quant_strict` winner play out to full TP.
+- **Rules added/updated:** No new hard rule needed; reinforced Rules 5 & 7 and updated Sleeve Stats in `RULES_AND_MISTAKES.md`.
