@@ -5,5 +5,7 @@ import sys
 from pathlib import Path
 
 QUANT = Path(__file__).resolve().parents[1]
-if str(QUANT) not in sys.path:
-    sys.path.insert(0, str(QUANT))
+ROOT = QUANT.parent
+for p in (str(QUANT), str(ROOT)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
