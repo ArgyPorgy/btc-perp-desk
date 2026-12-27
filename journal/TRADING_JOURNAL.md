@@ -93,3 +93,14 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
   2. **Rule 5 & Rule 7 discipline held:** Floor-Survival sizing kept notional at `$656.87`, limiting total fee + swap drag to `0.08R` (`$0.75`) and rebuilding static floor room from `$21.76` to `$39.48` (`+81%` floor-room recovery).
   3. **Patience over forcing `flow_liq`:** Skipping marginal setups while holding the single Floor-Survival slot let the clean `quant_strict` winner play out to full TP.
 - **Rules added/updated:** No new hard rule needed; reinforced Rules 5 & 7 and updated Sleeve Stats in `RULES_AND_MISTAKES.md`.
+---
+
+## Paper Account #1 — BLOWN / RETIRED (2026-12-27 14:28 IST)
+- **Final Result:** Started `$10,000.00` (Dec 19, 2026) -> Ended **`$9,739.48`** (`-$260.52` / `-2.61%`, only `$39.48` left above the `$9,700` static floor). Treated as **effectively blown**: after the early losses, Floor-Survival Mode plus overly stacked rules kept the desk completely flat for ~49 hours (Dec 25 13:15 IST to Dec 27 14:25 IST).
+- **Per-Sleeve Record (Account #1):**
+  - `quant_strict`: **1W / 0L** (`+$17.72`, `+1.92R` net)
+  - `flow_liq`: **0W / 5L** (`-$278.24`)
+- **Honest Post-Mortem:**
+  1. Blew ~90% of the `$300` drawdown budget in the first 48 hours on 5 `flow_liq` losses (`SOL` short into a broad squeeze, `BTC` weekend long chase, `BTC` short with stop `$50` inside a liquidation cluster, `GOLD` short held across weekend swap/COMEX gap, and `ZEC` short hit by a +24% Anthropic headline).
+  2. Over-corrected afterward by stacking 8 overlapping rules on top of a `$39` floor buffer, which made trading harder than it needs to be and choked off almost all entries.
+- **Reset to Paper Account #2 (`$10,000.00`):** Starting fresh at `$10,000.00` on 2026-12-27 14:28 IST with a simplified 4-rule playbook, resting limit entries enabled on `flow_liq`, weekend trading allowed, and `quant_strict` gate lowered from `E[R_net] > 0.05` to `E[R_net] > 0.00`.
