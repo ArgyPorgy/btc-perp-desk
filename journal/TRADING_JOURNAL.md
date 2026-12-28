@@ -104,3 +104,13 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
   1. Blew ~90% of the `$300` drawdown budget in the first 48 hours on 5 `flow_liq` losses (`SOL` short into a broad squeeze, `BTC` weekend long chase, `BTC` short with stop `$50` inside a liquidation cluster, `GOLD` short held across weekend swap/COMEX gap, and `ZEC` short hit by a +24% Anthropic headline).
   2. Over-corrected afterward by stacking 8 overlapping rules on top of a `$39` floor buffer, which made trading harder than it needs to be and choked off almost all entries.
 - **Reset to Paper Account #2 (`$10,000.00`):** Starting fresh at `$10,000.00` on 2026-12-27 14:28 IST with a simplified 4-rule playbook, resting limit entries enabled on `flow_liq`, weekend trading allowed, and `quant_strict` gate lowered from `E[R_net] > 0.05` to `E[R_net] > 0.00`.
+
+---
+
+## Account #2 Trade 1 — `paper2-20261227-L001` | BTC/USD Long (`flow_liq`, resting limit) — LOSS (-$63.91 / -1.07R net)
+- **Placed:** 2026-12-27 16:25 IST | **Filled:** 2026-12-27 19:00 IST (13:30 UTC 15m bar, L `$49,228.50`) | **Closed:** 2026-12-28 07:45 IST (02:15 UTC 15m bar, L `$48,546.70`, stop-loss hit)
+- **Prices:** Limit entry `$49,400` | SL `$48,550` | TP `$50,700` (`1.53R`) | Size `0.07059 BTC` (`$3,487.15` notional, `$60` risk)
+- **Costs:** Entry fee `$1.39` + exit fee `$1.37` + 1-day swap `$1.15` (Dec 28 00:00 UTC rollover) = `$3.91` drag
+- **Result:** Gross `-$60.00`, net **`-$63.91`** (`-1.07R`). Account #2 balance/equity **`$9,936.09`**, `$236.09` above the `$9,700` static floor.
+- **What actually happened:** The `$49,400` retest limit filled as intended. BTC then rallied to `$50,469.10` (17:45 UTC bar) — `$31` short of the `$50,500` short-liquidation cluster and `$231` short of the `$50,700` TP — then reversed overnight, crossed the `$48,700` long-liq cluster and hit SL `$48,550` at 07:45 IST. BTC kept falling to `$47,616.20` later on Dec 28, so the stop placed outside the cluster capped the loss at about `-1R`.
+- **Honest read:** Entry method and stop placement both worked as designed; the target was simply not reached before the reversal. No mistake to add and no new rule.
