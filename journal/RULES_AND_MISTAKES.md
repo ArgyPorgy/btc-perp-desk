@@ -33,8 +33,9 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 
 ---
 
-## Live Stats — Paper Account #2 (as of 2026-12-29 14:10 IST)
+## Live Stats — Paper Account #2 (as of 2026-12-29 22:25 IST)
 - **`quant_strict`:** 0W / 0L | `$0.00` realized | 0 open
-- **`flow_liq`:** 0W / 2L | `-$68.48` realized | 2 open (BTC short @ `$48,450`; ZEC long @ `$810` filled 2026-12-29 13:30 IST) | 0 pending limits
-- **Paper Account #2:** Balance `$9930.05` | Equity `$9922.57` | Static floor room `$222.57`
+- **`flow_liq`:** 1W / 2L | `+$5.75` realized | 1 open (BTC short @ `$48,450`) | 0 pending limits | ZEC long L004 hit TP `$888` (+$74.23, +1.49R) 2026-12-29 21:45 IST
+- **`flow_liq` shadow:** 0 closed | 0 open
+- **Paper Account #2:** Balance `$10,004.59` | Equity `$10,019.45` | Static floor room `$319.45`
 - **Archived Account #1 (Blown/Retired):** Ended `$9,739.48` (`-$260.52`; `quant_strict` 1W/0L `+$17.72`, `flow_liq` 0W/5L `-$278.24`)

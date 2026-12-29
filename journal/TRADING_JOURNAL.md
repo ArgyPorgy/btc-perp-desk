@@ -131,3 +131,14 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Evidence:** Across both paper accounts the desk is 1W / 7L. All 7 losses came from `flow_liq` (Fomo perp flow + liquidation-cluster geometry), `-$346.72` combined. The only win came from `quant_strict` (`confluence_trend` 1h swing model, +$17.72 / +1.92R). `flow_liq` never passed the Phase 2 liquidation backtest; it was switched on because the desk was too flat, not because it had shown an edge.
 - **Why it lost:** (1) Fomo anchors (kv4rl, rasmr, ether_monk) open, profit or bail and exit before the desk does, so the desk follows late with worse entries; (2) stops placed beyond liquidation clusters are wide, so 1.5R+ targets need large clean moves (L001 got within $231 of TP, then reversed to SL).
 - **Decision:** No new `flow_liq` trades with account money. Open BTC short `L002` and ZEC long `L004` run to SL / TP / Rule 4. New `flow_liq` setups are logged with $0 risk to `data/shadow_flow_liq.jsonl` and only return to the account after 15+ closed shadow trades with positive net expectancy. `quant_strict` is the only sleeve that risks the account; flat days are accepted.
+
+
+---
+
+### Paper Account #2 — ZEC Long `paper2-20261229-L004` (flow_liq) — WIN +$74.23 (+1.49R)
+- **Placed / Filled / Closed:** limit placed 2026-12-29 12:15 IST; filled 13:30 IST @ `$810`; TP `$888` hit 2026-12-29 21:45 IST (OKX ZEC-USDT-SWAP 15m 16:15Z candle H=892.70, L=842.19).
+- **Size / Risk:** 0.96 ZEC (~$777.60 notional), risk `$49.92`; SL `$758`.
+- **P&L:** gross `+$74.88`, fees `$0.31 + $0.34`, swap `$0` (no 00:00 UTC rollover crossed) → **net `+$74.23` (+1.49R)**.
+- **What worked:** resting limit at the retest (Rule 1) instead of chasing; let it run to the 1.5R target without fiddling.
+- **Lesson / rule change:** none. This position was opened before flow_liq was demoted; one win does not prove the edge (flow_liq now 1W/7L across both accounts). flow_liq stays SHADOW-ONLY until the 15-trade shadow bar is met.
+- **Account after:** Balance `$10,004.59` | Equity `$10,019.45` (BTC short L002 still open, +$14.86 unrealized).
