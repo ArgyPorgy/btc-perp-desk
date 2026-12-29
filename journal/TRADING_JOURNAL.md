@@ -142,3 +142,10 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **What worked:** resting limit at the retest (Rule 1) instead of chasing; let it run to the 1.5R target without fiddling.
 - **Lesson / rule change:** none. This position was opened before flow_liq was demoted; one win does not prove the edge (flow_liq now 1W/7L across both accounts). flow_liq stays SHADOW-ONLY until the 15-trade shadow bar is met.
 - **Account after:** Balance `$10,004.59` | Equity `$10,019.45` (BTC short L002 still open, +$14.86 unrealized).
+
+---
+
+## Framework Decision — 2026-12-29 23:05 IST | `liq_map` replaces `flow_liq`
+- **Input from Arghya:** the liquidation map is the key; Fomo should only be a small confidence signal, never the deciding factor and never copied.
+- **Evidence:** the ZEC win (+$74.23) was driven by liquidation geometry (5% asymmetry 7.8, thin longs below) and hourly trend while the Fomo anchor kv4rl exited at a loss; earlier `flow_liq` losses leaned on following Fomo traders who exited before the desk.
+- **Change:** new `liq_map` sleeve = liquidation asymmetry + cluster magnet + 15m/1h structure; Fomo optional. Rule 4 now cuts on asymmetry flip or structure break, not Fomo exits. Probation risk `$25–$35` until 15 closed trades show positive net R. Shadow-only experiment ended.

@@ -20,16 +20,17 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 - **Why:** Stack-sizing two trades near the floor risks an instant breach.
 - **Rule:** Normal risk is `$50–$75` (`0.5%–0.75%`) per trade, max **2 open positions**. Total open risk (stops + fees + est. swap) never exceeds `65%` of remaining room above `$9,700` (or the daily floor, whichever is tighter). If floor room drops below `$150`, drop to 1 position and `$25–$35` risk; if below `$60`, cap all-in risk at `<= 50%` of remaining room.
 
-### 4. Cut Dead `flow_liq` Theses
-- **Why:** Account #1 held `SOL` short and `BTC` long passively to full `-1R` after both Fomo flow and liquidation skew flipped against them.
-- **Rule:** On each 2h check, if **both** the Fomo anchor exits/flips and liquidation asymmetry flips against an underwater `flow_liq` position, cut it or tighten the stop to structure.
+### 4. Cut Dead Theses
+- **Why:** Account #1 held `SOL` short and `BTC` long passively to full `-1R` after the liquidation skew flipped against them.
+- **Rule:** On each 2h check, if an underwater trade's liquidation asymmetry flips against it **or** the 15m/1h structure it relied on breaks, cut it or tighten the stop to structure. Fomo exits alone are never a reason to cut.
 
 ---
 
-## Sleeve Setup (Paper Account #2) — updated 2026-12-29 14:20 IST
-- **`quant_strict` (the only sleeve that risks account money):** Take any `confluence_trend` signal with **`E[R_net] > 0.00`** across Breakout-listed perps. This is the backtested 1h swing framework (meta-logistic model, 2x ATR stop, 2R target, 72h horizon) and produced the only win so far (+$17.72 BTC long, Dec 24).
-- **`flow_liq` → SHADOW ONLY (demoted 2026-12-29):** Fomo flow + liquidation-cluster setups went **0W / 7L** across Accounts #1 and #2 (`-$346.72` combined) and never passed the Phase 2 backtest. No new `flow_liq` trades with account money. Already-open BTC short `L002` and ZEC long `L004` run to SL / TP / Rule 4. New setups that meet the old 2-of-3 rule are logged with $0 account risk to `data/shadow_flow_liq.jsonl` and marked hypothetically (entry, SL, TP, result in R).
-- **Re-promotion bar:** consider putting `flow_liq` back on the account only after **at least 15 closed shadow trades with positive net expectancy after fees** (sum of R > 0 and win rate consistent with the R:R). Until then the account may sit flat; flat is better than bleeding on an unproven edge.
+## Sleeve Setup (Paper Account #2) — updated 2026-12-29 23:05 IST
+- **`quant_strict`:** Take any `confluence_trend` signal with **`E[R_net] > 0.00`** across Breakout-listed perps (backtested 1h swing model: 2x ATR stop, 2R target, 72h horizon).
+- **`liq_map` (replaces `flow_liq`):** The liquidation map is the main signal. Enter (market, or resting limit at the retest if market gives `< 1.5R`) when **both** hold: (a) clear GTE/HL liquidation asymmetry toward the trade direction with a sizable cluster as the target magnet, and (b) 15m/1h structure agrees (trend/EMA side, not fighting a broad BTC/ETH squeeze). Stop beyond the nearest opposing cluster, `>= 1.5R`.
+- **Fomo is a minor confirmation only:** followed traders positioned the same way add a little confidence; their absence, entries or exits never decide a trade. Never copy Fomo trades.
+- **Probation risk:** `$25–$35` per `liq_map` trade until it has 15 closed trades with positive net R (the Phase 2 backtest never validated liquidation rules); then normal `$50–$75`. The old `flow_liq` record (1W/7L across both accounts) and shadow-only experiment are closed; open BTC short `L002` finishes under the new Rule 4.
 
 ---
 
