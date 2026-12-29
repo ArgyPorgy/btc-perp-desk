@@ -32,8 +32,8 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 
 ---
 
-## Live Stats — Paper Account #2 (as of 2026-12-28 16:26 IST)
+## Live Stats — Paper Account #2 (as of 2026-12-29 12:15 IST)
 - **`quant_strict`:** 0W / 0L | `$0.00` realized | 0 open
-- **`flow_liq`:** 0W / 1L | `-$63.91` realized | 0 open | 0 pending limits
-- **Paper Account #2:** Balance `$9,936.09` | Equity `$9,936.09` | Static floor room `$236.09`
+- **`flow_liq`:** 0W / 2L | `-$68.48` realized | 1 open (BTC short @ `$48,450`) | 1 pending limit (ZEC long @ `$810`, SL `$758`, TP `$888`, expires 2026-12-30 00:15 IST) | HYPE short cut under Rule 4 for -$4.57
+- **Paper Account #2:** Balance `$9930.36` | Equity `$9896.16` | Static floor room `$196.16`
 - **Archived Account #1 (Blown/Retired):** Ended `$9,739.48` (`-$260.52`; `quant_strict` 1W/0L `+$17.72`, `flow_liq` 0W/5L `-$278.24`)

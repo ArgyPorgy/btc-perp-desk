@@ -114,3 +114,13 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Result:** Gross `-$60.00`, net **`-$63.91`** (`-1.07R`). Account #2 balance/equity **`$9,936.09`**, `$236.09` above the `$9,700` static floor.
 - **What actually happened:** The `$49,400` retest limit filled as intended. BTC then rallied to `$50,469.10` (17:45 UTC bar) — `$31` short of the `$50,500` short-liquidation cluster and `$231` short of the `$50,700` TP — then reversed overnight, crossed the `$48,700` long-liq cluster and hit SL `$48,550` at 07:45 IST. BTC kept falling to `$47,616.20` later on Dec 28, so the stop placed outside the cluster capped the loss at about `-1R`.
 - **Honest read:** Entry method and stop placement both worked as designed; the target was simply not reached before the reversal. No mistake to add and no new rule.
+
+---
+
+## Account #2 Trade 3 — `paper2-20261229-L003` | HYPE/USD Short (`flow_liq`, resting limit) — SMALL LOSS (-$4.57 / -0.08R net), cut under Rule 4
+- **Placed:** 2026-12-29 02:25 IST | **Filled:** 2026-12-29 05:00 IST (23:30 UTC 15m bar) | **Closed:** 2026-12-29 12:15 IST (Rule 4 cut at the market price observed at 12:15 IST, within the OKX 15m range)
+- **Prices:** Limit entry `$68.85` | SL `$72.00` | TP `$63.80` (`1.6R`) | Exit `$69.012` | Size `19.05 HYPE` (`$1,311.59` notional, `$60` risk)
+- **Costs:** Entry fee `$0.52` + exit fee `$0.53` + 1-day swap `$0.43` (Dec 29 00:00 UTC rollover)
+- **Result:** Gross `-$3.09`, net **`-$4.57`** (`-0.08R`). Balance **`$9,930.36`**, equity `$9,896.16` with BTC short still open.
+- **What happened:** HYPE chopped between roughly 68.84 and 69.46 after the fill. The Fomo anchor rasmr trimmed and then closed his HYPE 6x short (-$1,971) around 10:15 IST, and by 12:15 IST the HYPE 5% liquidation asymmetry had flipped to 1.645 (short liquidations above now dominate).
+- **Honest read:** Rule 4 did its job. Both legs of the thesis flipped, so I cut a near-flat trade for -0.08R instead of holding it passively to -1R, which was the Account #1 mistake. No new rule.
