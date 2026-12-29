@@ -124,3 +124,10 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Result:** Gross `-$3.09`, net **`-$4.57`** (`-0.08R`). Balance **`$9,930.36`**, equity `$9,896.16` with BTC short still open.
 - **What happened:** HYPE chopped between roughly 68.84 and 69.46 after the fill. The Fomo anchor rasmr trimmed and then closed his HYPE 6x short (-$1,971) around 10:15 IST, and by 12:15 IST the HYPE 5% liquidation asymmetry had flipped to 1.645 (short liquidations above now dominate).
 - **Honest read:** Rule 4 did its job. Both legs of the thesis flipped, so I cut a near-flat trade for -0.08R instead of holding it passively to -1R, which was the Account #1 mistake. No new rule.
+
+---
+
+## Framework Decision — 2026-12-29 14:20 IST | `flow_liq` demoted to shadow-only
+- **Evidence:** Across both paper accounts the desk is 1W / 7L. All 7 losses came from `flow_liq` (Fomo perp flow + liquidation-cluster geometry), `-$346.72` combined. The only win came from `quant_strict` (`confluence_trend` 1h swing model, +$17.72 / +1.92R). `flow_liq` never passed the Phase 2 liquidation backtest; it was switched on because the desk was too flat, not because it had shown an edge.
+- **Why it lost:** (1) Fomo anchors (kv4rl, rasmr, ether_monk) open, profit or bail and exit before the desk does, so the desk follows late with worse entries; (2) stops placed beyond liquidation clusters are wide, so 1.5R+ targets need large clean moves (L001 got within $231 of TP, then reversed to SL).
+- **Decision:** No new `flow_liq` trades with account money. Open BTC short `L002` and ZEC long `L004` run to SL / TP / Rule 4. New `flow_liq` setups are logged with $0 risk to `data/shadow_flow_liq.jsonl` and only return to the account after 15+ closed shadow trades with positive net expectancy. `quant_strict` is the only sleeve that risks the account; flat days are accepted.

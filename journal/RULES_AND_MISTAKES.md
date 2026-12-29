@@ -26,14 +26,15 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 
 ---
 
-## Sleeve Setup (Paper Account #2)
-- **`quant_strict`:** Take any `confluence_trend` signal with **`E[R_net] > 0.00`** across Breakout-listed perps.
-- **`flow_liq`:** Take a market or resting limit entry (`>= 1.5R`) whenever at least **2 of 3** align: (a) Fomo Hyperliquid perp flow, (b) GTE/HL liquidation cluster geometry, (c) 15m/1h structure + funding/OI/X.
+## Sleeve Setup (Paper Account #2) — updated 2026-12-29 14:20 IST
+- **`quant_strict` (the only sleeve that risks account money):** Take any `confluence_trend` signal with **`E[R_net] > 0.00`** across Breakout-listed perps. This is the backtested 1h swing framework (meta-logistic model, 2x ATR stop, 2R target, 72h horizon) and produced the only win so far (+$17.72 BTC long, Dec 24).
+- **`flow_liq` → SHADOW ONLY (demoted 2026-12-29):** Fomo flow + liquidation-cluster setups went **0W / 7L** across Accounts #1 and #2 (`-$346.72` combined) and never passed the Phase 2 backtest. No new `flow_liq` trades with account money. Already-open BTC short `L002` and ZEC long `L004` run to SL / TP / Rule 4. New setups that meet the old 2-of-3 rule are logged with $0 account risk to `data/shadow_flow_liq.jsonl` and marked hypothetically (entry, SL, TP, result in R).
+- **Re-promotion bar:** consider putting `flow_liq` back on the account only after **at least 15 closed shadow trades with positive net expectancy after fees** (sum of R > 0 and win rate consistent with the R:R). Until then the account may sit flat; flat is better than bleeding on an unproven edge.
 
 ---
 
-## Live Stats — Paper Account #2 (as of 2026-12-29 12:15 IST)
+## Live Stats — Paper Account #2 (as of 2026-12-29 14:10 IST)
 - **`quant_strict`:** 0W / 0L | `$0.00` realized | 0 open
-- **`flow_liq`:** 0W / 2L | `-$68.48` realized | 1 open (BTC short @ `$48,450`) | 1 pending limit (ZEC long @ `$810`, SL `$758`, TP `$888`, expires 2026-12-30 00:15 IST) | HYPE short cut under Rule 4 for -$4.57
-- **Paper Account #2:** Balance `$9930.36` | Equity `$9896.16` | Static floor room `$196.16`
+- **`flow_liq`:** 0W / 2L | `-$68.48` realized | 2 open (BTC short @ `$48,450`; ZEC long @ `$810` filled 2026-12-29 13:30 IST) | 0 pending limits
+- **Paper Account #2:** Balance `$9930.05` | Equity `$9922.57` | Static floor room `$222.57`
 - **Archived Account #1 (Blown/Retired):** Ended `$9,739.48` (`-$260.52`; `quant_strict` 1W/0L `+$17.72`, `flow_liq` 0W/5L `-$278.24`)
