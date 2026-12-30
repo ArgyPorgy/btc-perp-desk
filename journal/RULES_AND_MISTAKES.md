@@ -34,9 +34,9 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 
 ---
 
-## Live Stats — Paper Account #2 (as of 2026-12-30 12:18 IST)
+## Live Stats — Paper Account #2 (as of 2026-12-31 04:20 IST)
 - **`quant_strict`:** 0W / 0L | `$0.00` realized | 0 open
-- **`flow_liq` (retired):** 1W / 2L / 1 scratch | `+1.51` realized | 0 open | BTC short L002 stopped at breakeven `$48,450` (-4.24, -0.07R) 2026-12-30 10:45 IST
-- **`liq_map`:** 0 closed | 0 open | 0 pending (HYPE M001 cancelled unfilled 2026-12-30 12:18 IST)
-- **Paper Account #2:** Balance `$10,000.35` | Equity `$10,000.35` | Static floor room `$300.35`
+- **`flow_liq` (retired):** 1W / 2L / 1 scratch | `+1.51` realized | 0 open
+- **`liq_map`:** 2 closed (0W / 2L) | `-9.87` realized | sum net R `-0.33` | 0 open | 1 pending (ZEC long M005 @ 945) — HYPE M003 and SOL M004 cut under Rule 4 on 2026-12-31 04:20 IST
+- **Paper Account #2:** Balance `$9990.48` | Equity `$9990.48` | Static floor room `$290.48`
 - **Archived Account #1 (Blown/Retired):** Ended `$9,739.48` (`-$260.52`; `quant_strict` 1W/0L `+$17.72`, `flow_liq` 0W/5L `-$278.24`)

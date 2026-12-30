@@ -162,3 +162,22 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Lesson:** even a breakeven exit lost $4.24 to fees and swap; magnets 3–4% away may take longer to reach. No rule change.
 - **Also:** HYPE liq_map limit `M001` @ 66.5 cancelled unfilled (asymmetry flipped to 6.62 and BTC/ETH squeezing — Rule 2/4).
 - **Account after:** Balance `$10,000.35` | Equity `$10,000.35` | flat, 0 pending.
+
+
+---
+
+### Paper Account #2 — HYPE Short `paper2-20261230-M003` (liq_map) — LOSS -2.55 (-0.09R), Rule 4 cut
+- **Placed / Filled / Closed:** limit placed 2026-12-30 16:20 IST; filled 19:15 IST @ `65.6`; cut 2026-12-31 04:20 IST @ `65.853` (SL 69.2 / TP 58.8 never hit; best price 64.197).
+- **Size / Risk:** 8.33 HYPE (~$546 notional), risk `$29.99`.
+- **P&L:** gross `-2.11`, fees `$0.22 + $0.22`, swap `$0` → **net `-2.55` (-0.09R)**.
+- **Why cut:** BTC squeezed +3% (HL short liqs $21.3M in 2h, BTC cluster cleared); HYPE 5% asymmetry flipped from 0.0 to 1.90 and the $90M long magnet at 58.5 shrank to $9.26M at 60.7 — the liquidation thesis was gone (Rule 4).
+- **Lesson:** a magnet can disappear when positions close/move; Rule 4 cut kept a dead thesis to a fee-sized loss. No rule change.
+
+### Paper Account #2 — SOL Short `paper2-20261231-M004` (liq_map) — LOSS -7.32 (-0.24R), Rule 2/4 cut
+- **Placed / Filled / Closed:** limit placed 2026-12-31 02:20 IST @ `59.6`; filled 03:30 IST (OKX SOL-USDT-SWAP 15m 2026-12-30T22:00:00Z (O=59.08, H=60.28, L=58.99, C=60.09)) during the BTC squeeze; cut 04:20 IST @ `60.04`.
+- **Size / Risk:** 15 SOL (~$894 notional), risk `$30` (SL 61.6, TP 54.6).
+- **P&L:** gross `-6.6`, fees `$0.36 + $0.36`, swap `$0` → **net `-7.32` (-0.24R)**.
+- **Why cut:** the limit filled into a broad BTC/ETH squeeze (Rule 2), and SOL reclaimed 1h EMA20/EMA50 (59.55/59.61) — the structure leg broke (Rule 4).
+- **Lesson / mistake:** a resting alt-short limit can get filled *by* a squeeze. Keep it simple: when cancelling isn't possible between checks, accept it and cut at the next check, as done here. No new filter added.
+- **New:** ZEC long limit `M005` @ 945 (SL 924, TP 1010, 3.1R, $30 risk) placed 04:20 IST on 40x 5% asymmetry + $13.77M short magnet at 1016.25, trend up with the squeeze. ZEC limit `M002` @ 885 expired unfilled 02:20 IST.
+- **Account after:** Balance `$9990.48` | Equity `$9990.48` | flat, 1 pending.
