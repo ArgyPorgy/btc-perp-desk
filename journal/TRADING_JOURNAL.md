@@ -149,3 +149,16 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Input from Arghya:** the liquidation map is the key; Fomo should only be a small confidence signal, never the deciding factor and never copied.
 - **Evidence:** the ZEC win (+$74.23) was driven by liquidation geometry (5% asymmetry 7.8, thin longs below) and hourly trend while the Fomo anchor kv4rl exited at a loss; earlier `flow_liq` losses leaned on following Fomo traders who exited before the desk.
 - **Change:** new `liq_map` sleeve = liquidation asymmetry + cluster magnet + 15m/1h structure; Fomo optional. Rule 4 now cuts on asymmetry flip or structure break, not Fomo exits. Probation risk `$25–$35` until 15 closed trades show positive net R. Shadow-only experiment ended.
+
+
+---
+
+### Paper Account #2 — BTC Short `paper2-20261228-L002` (flow_liq) — SCRATCH -4.24 (-0.07R)
+- **Placed / Filled / Closed:** limit placed 2026-12-28 16:29 IST; filled 18:45 IST @ `$48,450`; stop (moved to breakeven `$48,450` on 2026-12-30 04:15 IST under Rule 4) hit 2026-12-30 10:45 IST (OKX BTC-USDT-SWAP 15m 05:15Z candle H=48,813.6).
+- **Size / Risk:** 0.06 BTC (~$2,907 notional), original risk `$60` (SL `$49,450`, TP `$46,550`).
+- **P&L:** gross `$0.00`, fees `$1.16 + $1.16`, swap `$1.92` (2 rollovers) → **net `-4.24` (-0.07R)**.
+- **What happened:** price drifted in favour (low ~47,616) but never reached the $46,500 magnet; BTC then squeezed through the 48,500/48,900 short clusters (HL short liqs $6.2M in 2h).
+- **What worked:** Rule 4 tighten to breakeven when the 2% asymmetry flipped (1.11) closed the trade as a fee-only scratch. BTC rose to about $48,858 by the 12:15 IST check, well above entry but still below the original $49,450 stop.
+- **Lesson:** even a breakeven exit lost $4.24 to fees and swap; magnets 3–4% away may take longer to reach. No rule change.
+- **Also:** HYPE liq_map limit `M001` @ 66.5 cancelled unfilled (asymmetry flipped to 6.62 and BTC/ETH squeezing — Rule 2/4).
+- **Account after:** Balance `$10,000.35` | Equity `$10,000.35` | flat, 0 pending.
