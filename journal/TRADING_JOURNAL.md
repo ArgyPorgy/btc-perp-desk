@@ -181,3 +181,23 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Lesson / mistake:** a resting alt-short limit can get filled *by* a squeeze. Keep it simple: when cancelling isn't possible between checks, accept it and cut at the next check, as done here. No new filter added.
 - **New:** ZEC long limit `M005` @ 945 (SL 924, TP 1010, 3.1R, $30 risk) placed 04:20 IST on 40x 5% asymmetry + $13.77M short magnet at 1016.25, trend up with the squeeze. ZEC limit `M002` @ 885 expired unfilled 02:20 IST.
 - **Account after:** Balance `$9990.48` | Equity `$9990.48` | flat, 1 pending.
+
+### Paper Account #2 — ETH Long `paper2-20261231-M006` (liq_map) — LOSS -22.66 (-0.76R), Rule 4 cut
+- **Opened / Closed:** market 2026-12-31 06:20 IST @ `1625`; cut 22:10 IST @ `1587.74` (SL 1574 / TP 1765 never hit; best 1660.21, worst 1582.03).
+- **Size / Risk:** 0.588 ETH (~$956 notional), risk `$29.99`.
+- **P&L:** gross `-21.91`, fees `$0.38 + $0.37`, swap `$0` → **net `-22.66` (-0.76R)**.
+- **Why cut:** BTC flushed from ~51,000 to ~49,200 (HL long liqs $32.6M in 2h; $22.6M long cluster at 49,900 cleared). ETH 2%/5% asymmetry flipped from 2.89/3.12 to 0.0/0.19 and the 1h closed 1609 below EMA20 1622.5 — both Rule 4 legs broke.
+- **Lesson:** the trade was +$20 at the 1660 high but the magnet (1772.5) was 9% away; a distant magnet gives the map time to flip. No new filter; Rule 4 worked as designed, just later in the move.
+
+### Paper Account #2 — ZEC Long `paper2-20261231-M007` (liq_map) — LOSS -4.05 (-0.14R), Rule 4 cut
+- **Placed / Filled / Closed:** limit placed 12:15 IST @ `1018`; filled 20:15 IST (OKX ZEC-USDT-SWAP 15m 2026-12-31T14:45Z, L=1016) as the BTC flush started; cut 22:10 IST @ `1013.95` (SL 982 never hit; low 998.36).
+- **Size / Risk:** 0.833 ZEC (~$848 notional), risk `$29.99`.
+- **P&L:** gross `-3.37`, fees `$0.34 + $0.34`, swap `$0` → **net `-4.05` (-0.14R)**.
+- **Why cut:** the limit was filled *by* a broad BTC/ETH long flush; ZEC's 5% asymmetry flipped to 0.37 (it was fully one-sided) and the 1087.5 magnet shrank from $5.92M to $1.01M. Same playbook as SOL M004: cut a limit filled by a broad move at the next check.
+- **Lesson:** a second resting limit filled by a broad move. Keep it simple — accept and cut early (small loss), no new filter.
+- **New:** BTC short limit `M008` @ 50250 (SL 51050, TP 48400, 2.31R, $30 risk, expires 2027-01-01 10:10 IST) on 0.11 5% asymmetry ($110M long liqs below vs $11.7M short above), $30.18M long magnet at 48300, 1h under EMA20/EMA50.
+- **Account after:** Balance `$9963.77` | Equity `$9963.77` | flat, 1 pending | floor room `$263.77`.
+
+## Framework Decision — 2026-12-31 22:20 IST | Closer `liq_map` entries and targets
+- **Evidence:** `liq_map` is 0W/4L (`-$36.58`). Distant limits missed ZEC moves (M002, M005) and HYPE (M001), while SOL M004 and ZEC M007 limits filled during broad BTC reversals. ETH M006 aimed at a cluster 9% away, was up about $20 at its best, and closed at a loss.
+- **Change:** Target the nearest sizable liquidation cluster, enter at market if it gives at least `1.5R`, otherwise use the closest retest limit that gives `1.5R`, and expire new `liq_map` limits after 6 hours instead of 12. Keep the liquidation map as the key signal and keep `$25–$35` risk. The existing BTC short limit `M008` keeps its recorded levels and expiry.

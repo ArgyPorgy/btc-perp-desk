@@ -29,14 +29,15 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 ## Sleeve Setup (Paper Account #2) — updated 2026-12-29 23:05 IST
 - **`quant_strict`:** Take any `confluence_trend` signal with **`E[R_net] > 0.00`** across Breakout-listed perps (backtested 1h swing model: 2x ATR stop, 2R target, 72h horizon).
 - **`liq_map` (replaces `flow_liq`):** The liquidation map is the main signal. Enter (market, or resting limit at the retest if market gives `< 1.5R`) when **both** hold: (a) clear GTE/HL liquidation asymmetry toward the trade direction with a sizable cluster as the target magnet, and (b) 15m/1h structure agrees (trend/EMA side, not fighting a broad BTC/ETH squeeze). Stop beyond the nearest opposing cluster, `>= 1.5R`.
+- **Keep `liq_map` trades close to market (Dec 31, 2026):** Target the nearest sizable liquidation cluster. Enter at market whenever that gives at least `1.5R`; otherwise place the limit at the retest level closest to current price that still gives `1.5R`. New `liq_map` limits expire after **6 hours**. Three distant limits missed their moves (M001, M002, M005), and other limits filled during broad reversals (SOL M004, ZEC M007).
 - **Fomo is a minor confirmation only:** followed traders positioned the same way add a little confidence; their absence, entries or exits never decide a trade. Never copy Fomo trades.
 - **Probation risk:** `$25–$35` per `liq_map` trade until it has 15 closed trades with positive net R (the Phase 2 backtest never validated liquidation rules); then normal `$50–$75`. The old `flow_liq` record (1W/7L across both accounts) and shadow-only experiment are closed; open BTC short `L002` finishes under the new Rule 4.
 
 ---
 
-## Live Stats — Paper Account #2 (as of 2026-12-31 04:20 IST)
+## Live Stats — Paper Account #2 (as of 2026-12-31 22:10 IST)
 - **`quant_strict`:** 0W / 0L | `$0.00` realized | 0 open
 - **`flow_liq` (retired):** 1W / 2L / 1 scratch | `+1.51` realized | 0 open
-- **`liq_map`:** 2 closed (0W / 2L) | `-9.87` realized | sum net R `-0.33` | 0 open | 1 pending (ZEC long M005 @ 945) — HYPE M003 and SOL M004 cut under Rule 4 on 2026-12-31 04:20 IST
-- **Paper Account #2:** Balance `$9990.48` | Equity `$9990.48` | Static floor room `$290.48`
+- **`liq_map`:** 4 closed (0W / 4L) | `-36.58` realized | sum net R `-1.23` | 0 open | 1 pending (BTC short M008 @ 50250) — ETH M006 and ZEC M007 cut under Rule 4 on 2026-12-31 22:10 IST after the BTC long flush
+- **Paper Account #2:** Balance `$9963.77` | Equity `$9963.77` | Static floor room `$263.77` (realized)
 - **Archived Account #1 (Blown/Retired):** Ended `$9,739.48` (`-$260.52`; `quant_strict` 1W/0L `+$17.72`, `flow_liq` 0W/5L `-$278.24`)
