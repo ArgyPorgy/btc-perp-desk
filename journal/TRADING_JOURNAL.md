@@ -201,3 +201,12 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 ## Framework Decision — 2026-12-31 22:20 IST | Closer `liq_map` entries and targets
 - **Evidence:** `liq_map` is 0W/4L (`-$36.58`). Distant limits missed ZEC moves (M002, M005) and HYPE (M001), while SOL M004 and ZEC M007 limits filled during broad BTC reversals. ETH M006 aimed at a cluster 9% away, was up about $20 at its best, and closed at a loss.
 - **Change:** Target the nearest sizable liquidation cluster, enter at market if it gives at least `1.5R`, otherwise use the closest retest limit that gives `1.5R`, and expire new `liq_map` limits after 6 hours instead of 12. Keep the liquidation map as the key signal and keep `$25–$35` risk. The existing BTC short limit `M008` keeps its recorded levels and expiry.
+
+### Paper Account #2 — BTC Short `paper2-20270101-M010` (liq_map) — WIN +43.94 (+1.47R), take profit
+- **Placed / Filled / Closed:** limit placed 18:25 IST Jan 1 @ `49350`; filled 18:30 IST; TP `47700` hit 2027-01-02 02:45 IST (OKX BTC-USDT-SWAP 15m 21:15Z, L=47650). SL 50450 never threatened (high since fill 49580). Low after TP 47367.5.
+- **Size / Risk:** 0.02727 BTC (~$1345.77 notional), risk `$30`.
+- **P&L:** gross `+45`, fees `$0.54 + $0.52`, swap `$0` → **net `+43.94` (+1.47R)**.
+- **Why it worked:** 2% asymmetry stayed heavily long-side (0.10 → 0.22 → 0.10 → 0.03) with a $27–36M long cluster as magnet ~2–3% below, and the 1h never reclaimed EMA20/EMA50. Nearest-magnet + closest-retest limit (Dec 31 change) did its job: filled within 5 min, target 3.3% away.
+- **Lesson:** first liq_map win; the nearest-cluster rule beats distant magnets. No new filter.
+- **New:** 6h short limits `M011` BTC @ 48150 (SL 48850, TP 47100 = $28.52M long cluster, 1.5R, $30) and `M012` SOL @ 59.38 (SL 61.3, TP 56.5 = $8.53M long cluster, 1.5R, $30), both expiring 2027-01-02 10:15 IST; both on heavy long-side asymmetry with 15m/1h below EMAs.
+- **Account after:** Balance `$10007.71` | Equity `$10007.71` | flat, 2 pending | floor room `$307.71`.
