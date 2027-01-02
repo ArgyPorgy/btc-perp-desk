@@ -210,3 +210,11 @@ Structured post-mortem log of every closed paper trade (and open thesis reviews)
 - **Lesson:** first liq_map win; the nearest-cluster rule beats distant magnets. No new filter.
 - **New:** 6h short limits `M011` BTC @ 48150 (SL 48850, TP 47100 = $28.52M long cluster, 1.5R, $30) and `M012` SOL @ 59.38 (SL 61.3, TP 56.5 = $8.53M long cluster, 1.5R, $30), both expiring 2027-01-02 10:15 IST; both on heavy long-side asymmetry with 15m/1h below EMAs.
 - **Account after:** Balance `$10007.71` | Equity `$10007.71` | flat, 2 pending | floor room `$307.71`.
+
+### Paper Account #2 — BTC Short `paper2-20270102-M013` (liq_map) — LOSS -17.73 (-0.59R), Rule 4 cut
+- **Opened / Closed:** market 06:20 IST Jan 2 @ `46881.1`; cut 00:20 IST Jan 3 @ `47415.9`. SL 47850 / TP 45100 never touched (best low 46055 at ~21:30 IST, 0.8R in favour; high 47700).
+- **Size / Risk:** 0.03096 BTC (~$1451 notional), risk `$30`.
+- **P&L:** gross `-16.56`, fees `$0.58 + $0.59`, swap `$0` → **net `-17.73` (-0.59R)**.
+- **Why it was cut:** 2% asymmetry flipped hard to 3.61 (short liqs above now dominate near price), the 47500 short cluster (~$4.8M) cleared with ~$9M of HL short liquidations, and the 1h closed 47193 → 47422.6 back above EMA20 (~47275), breaking the lower-high sequence the trade relied on. The 5% asymmetry (0.56) still leans down and the 45100/45300 long clusters are intact, but both Rule 4 triggers fired while underwater.
+- **Lesson:** the trade reached +0.8R (46055) and gave it all back over 18h while the 45100 magnet sat 4% away. Nothing new to add — Rule 4 worked as designed and kept the loss at 0.59R instead of a full -1R.
+- **Account after:** Balance `$9989.66` | Equity `$9989.94` | 1 open (SOL short M015 @ 57.75, SL 59.9, TP 54.5) | floor room `$289.94`.

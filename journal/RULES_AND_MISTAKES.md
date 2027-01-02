@@ -35,9 +35,9 @@ Keep trading simple. Check these **4 core rules** before opening a trade — do 
 
 ---
 
-## Live Stats — Paper Account #2 (as of 2027-01-02 04:15 IST)
+## Live Stats — Paper Account #2 (as of 2027-01-03 00:20 IST)
 - **`quant_strict`:** 0W / 0L | `$0.00` realized | 0 open
 - **`flow_liq` (retired):** 1W / 2L / 1 scratch | `+1.51` realized | 0 open
-- **`liq_map`:** 5 closed (1W / 4L) | `7.36` realized | sum net R `0.235` | 0 open | 2 pending (BTC short M011 @ 48150, SOL short M012 @ 59.38, expire 2027-01-02 10:15 IST) — BTC short M010 hit TP 47700 on 2027-01-02 02:45 IST (+43.94, +1.47R)
-- **Paper Account #2:** Balance `$10007.71` | Equity `$10007.71` | Static floor room `$307.71` (realized)
+- **`liq_map`:** 6 closed (1W / 5L) | `-10.37` realized | sum net R `-0.356` | 1 open (SOL short M015 filled @ 57.75, SL 59.9, TP 54.5) | 0 pending — BTC M013 cut 00:20 IST Jan 3 under Rule 4 (-17.73, -0.59R)
+- **Paper Account #2:** Balance `$9989.66` | Equity `$9989.94` | Static floor room `$289.66` (realized)
 - **Archived Account #1 (Blown/Retired):** Ended `$9,739.48` (`-$260.52`; `quant_strict` 1W/0L `+$17.72`, `flow_liq` 0W/5L `-$278.24`)
