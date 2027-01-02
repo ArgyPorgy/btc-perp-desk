@@ -1,8 +1,8 @@
-"""Live confluence score per market: the 9 indicator checks tested in confluence_test.py, plus live-only context.
+"""Live confluence score per market — FILTER / primary side only, NOT a win probability.
 
-IMPORTANT (Breakout Turbo upgrade): do NOT read the long/short %% printed below as a win probability.
-Audit: Rule-23 vote-as-%% averaged 84.6%% stated vs 31.8%% realized. Trading decisions must use the calibrated
-meta-model p_win from quant/breakout (L2 logistic, calibration none by default) and E[R_net] after Breakout 0.08%% RT fees + slippage.
+IMPORTANT (Breakout Turbo upgrade): do NOT read the long/short % printed below as a win probability.
+Audit: Rule-23 vote-as-% averaged 84.6% stated vs 31.8% realized. Trading decisions must use the calibrated
+meta-model p_win from quant/breakout (L2 logistic, calibration none by default) and E[R_net] after Breakout 0.08% RT fees + slippage.
 This module remains a directional filter / feature source only (|S| veto still informative vs trading against trend).
 
 Tested core (each +1 bull / -1 bear): EMA50 vs EMA200 on 1h, 4h, 1d; close vs EMA50 on 1h and 4h; 1d close vs EMA200;
@@ -55,20 +55,27 @@ def checks(sym):
 
 def verdict(s):
     if s >= 7:
-        return "STRONG BULL: no shorts"
+        return "STRONG BULL filter: no shorts (primary side = long); p_win from meta-model only"
     if s <= -7:
-        return "STRONG BEAR: no longs"
-    return "mixed: either side needs its own reason (tested setup or catalyst)"
+        return "STRONG BEAR filter: no longs (primary side = short); p_win from meta-model only"
+    return "mixed: either side needs a tested setup + calibrated p_win / positive net EV"
+
+
+def legacy_vote_pct(s):
+    """DEPRECATED mapping — shown for audit continuity; never use as p_win."""
+    return 100 * (s + 9) / 18
 
 
 def main(syms):
     for sym in syms:
         rows, px = checks(sym)
         s = sum(1 if ok else -1 for _, ok in rows)
-        # Vote%% shown for continuity only — NOT a calibrated probability (use breakout meta-model).
-        print(f"{sym} {px:,.4g}  score {s:+d}/9  vote-map long {100 * (s + 9) / 18:.0f}% / short {100 * (9 - s) / 18:.0f}% "
+        side = "long" if s > 0 else ("short" if s < 0 else "flat")
+        print(f"{sym} {px:,.4g}  S={s:+d}/9  primary_side={side}  "
+              f"vote-map long {legacy_vote_pct(s):.0f}% / short {legacy_vote_pct(-s):.0f}% "
               f"(NOT p_win)  -> {verdict(s)}")
         print("   " + " | ".join(f"{name} {'+' if ok else '-'}" for name, ok in rows))
+        print("   Gate: use breakout calibrated p_win + E[R_net] > 0.05R after 0.08% RT fee + slip")
 
 
 if __name__ == "__main__":
